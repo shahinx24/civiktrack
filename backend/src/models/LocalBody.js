@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 
 const localBodySchema = new mongoose.Schema(
   {
-    // Local body name
+    // LOCAL BODY NAME
     name: {
       type: String,
       required: true,
@@ -10,7 +10,7 @@ const localBodySchema = new mongoose.Schema(
       maxlength: 150,
     },
 
-    // Local body type
+    // LOCAL BODY TYPE
     type: {
       type: String,
       required: true,
@@ -21,23 +21,24 @@ const localBodySchema = new mongoose.Schema(
       ],
     },
 
-    // Unique local body code
+    // UNIQUE LOCAL BODY CODE
     code: {
       type: String,
       required: true,
       unique: true,
       trim: true,
       uppercase: true,
+      maxlength: 30,
     },
 
-    // Constituency containing this local body
+    // CONSTITUENCY
     constituencyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Constituency",
       required: true,
     },
 
-    // District information
+    // DISTRICT
     district: {
       type: String,
       required: true,
@@ -45,7 +46,7 @@ const localBodySchema = new mongoose.Schema(
       maxlength: 100,
     },
 
-    // State information
+    // STATE
     state: {
       type: String,
       required: true,
@@ -53,7 +54,7 @@ const localBodySchema = new mongoose.Schema(
       maxlength: 100,
     },
 
-    // Local body status
+    // STATUS
     isActive: {
       type: Boolean,
       default: true,
@@ -64,13 +65,12 @@ const localBodySchema = new mongoose.Schema(
   }
 );
 
-// Find active local bodies within a constituency
+// INDEXES
 localBodySchema.index({
   constituencyId: 1,
   isActive: 1,
 });
 
-// EXPORT MODEL
 const LocalBody = mongoose.model("LocalBody", localBodySchema);
 
 module.exports = LocalBody;

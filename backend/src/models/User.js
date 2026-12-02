@@ -108,7 +108,7 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
-    // MLA / RESPONSIBLE PERSON DETAILS
+    // OFFICIAL DETAILS
     officialDetails: {
       type: officialDetailsSchema,
       default: undefined,
@@ -176,19 +176,32 @@ const userSchema = new mongoose.Schema(
 userSchema.pre("validate", function () {
   if (!this.managedBy) {
     this.managedByModel = null;
-    return;
-  }
-
-  if (this.role === "authorized_official") {
+  } else if (this.role === "authorized_official") {
     this.managedByModel = "Admin";
   } else {
     this.managedByModel = "User";
   }
+
+  // OFFICIAL DETAILS VALIDATION
+  if (
+    ["authorized", "authorized_official"].includes(this.role) &&
+    !this.officialDetails
+  ) {
+    this.invalidate(
+      "officialDetails",
+      "Official details are required for authorized users."
+    );
+  }
+
+  if (this.role === "resident" && this.officialDetails) {
+    this.invalidate(
+      "officialDetails",
+      "Residents cannot have official details."
+    );
+  }
 });
 
-// BLACKLIST METADATA IS PRESERVED
-// Do not clear historical blacklist information here.
-// Unblacklisting should be recorded through AuditLog / PerformanceRecord.
+// BLACKLIST HISTORY IS PRESERVED
 
 // SOFT DELETION VALIDATION
 userSchema.pre("validate", function () {

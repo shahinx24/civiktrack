@@ -1,36 +1,30 @@
 const mongoose = require("mongoose");
 
-const localBodySchema = new mongoose.Schema(
+const areaSchema = new mongoose.Schema(
   {
-    // Local body name
+    // Area or ward name
     name: {
       type: String,
       required: true,
       trim: true,
-      maxlength: 150,
+      maxlength: 100,
     },
 
-    // Local body type
-    type: {
-      type: String,
+    // Ward number
+    wardNumber: {
+      type: Number,
       required: true,
-      enum: [
-        "Grama Panchayat",
-        "Municipality",
-        "Municipal Corporation",
-      ],
+      min: 1,
     },
 
-    // Unique local body code
-    code: {
-      type: String,
+    // Local body containing this ward
+    localBodyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "LocalBody",
       required: true,
-      unique: true,
-      trim: true,
-      uppercase: true,
     },
 
-    // Constituency containing this local body
+    // Constituency containing this ward
     constituencyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Constituency",
@@ -53,7 +47,15 @@ const localBodySchema = new mongoose.Schema(
       maxlength: 100,
     },
 
-    // Local body status
+    // Postal code
+    pincode: {
+      type: String,
+      trim: true,
+      default: null,
+      match: [/^\d{6}$/, "Enter a valid 6-digit PIN code."],
+    },
+
+    // Area status
     isActive: {
       type: Boolean,
       default: true,
@@ -64,13 +66,19 @@ const localBodySchema = new mongoose.Schema(
   }
 );
 
-// Find active local bodies within a constituency
-localBodySchema.index({
+// Prevent duplicate ward numbers within a local body
+areaSchema.index(
+  { localBodyId: 1, wardNumber: 1 },
+  { unique: true }
+);
+
+// Find active wards within a constituency
+areaSchema.index({
   constituencyId: 1,
   isActive: 1,
 });
 
 // EXPORT MODEL
-const LocalBody = mongoose.model("LocalBody", localBodySchema);
+const Area = mongoose.model("Area", areaSchema);
 
-module.exports = LocalBody;
+module.exports = Area;

@@ -19,6 +19,7 @@ app.use(cors({
 
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
+app.use("/api/users", userAuthRoutes);
 
 // Health Check
 app.get("/", (req, res) => {
@@ -32,6 +33,7 @@ app.get("/", (req, res) => {
 app.use("/api/admin", adminRoutes);
 app.use("/api/admin/dashboard", adminDashboardRoutes);
 app.use("/api/admin/officials", adminOfficialRoutes);
+app.use("/api/users", userAuthRoutes);
 
 // Handle Unknown Routes
 app.use((req, res) => {

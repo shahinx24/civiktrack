@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 
 const constituencySchema = new mongoose.Schema(
   {
-    // Constituency name
+    // CONSTITUENCY NAME
     name: {
       type: String,
       required: true,
@@ -10,7 +10,7 @@ const constituencySchema = new mongoose.Schema(
       maxlength: 100,
     },
 
-    // District information
+    // DISTRICT
     district: {
       type: String,
       required: true,
@@ -18,7 +18,7 @@ const constituencySchema = new mongoose.Schema(
       maxlength: 100,
     },
 
-    // State information
+    // STATE
     state: {
       type: String,
       required: true,
@@ -26,23 +26,24 @@ const constituencySchema = new mongoose.Schema(
       maxlength: 100,
     },
 
-    // Unique constituency identification code
+    // UNIQUE CONSTITUENCY CODE
     constituencyCode: {
       type: String,
       required: true,
       unique: true,
       trim: true,
       uppercase: true,
+      maxlength: 30,
     },
 
-    // Assigned MLA (authorized_official User)
+    // ASSIGNED MLA
     mla: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       default: null,
     },
 
-    // Constituency status
+    // CONSTITUENCY STATUS
     isActive: {
       type: Boolean,
       default: true,
