@@ -3,11 +3,11 @@ const cors = require("cors");
 require("dotenv").config();
 
 const connectDB = require("./src/config/db");
-
 // Routes
 const adminRoutes = require("./src/routes/adminRoutes");
 const adminDashboardRoutes = require("./src/routes/adminDashboardRoutes");
 const adminOfficialRoutes = require("./src/routes/adminOfficialRoutes");
+const userAuthRoutes = require("./src/routes/userAuthRoutes");
 
 const app = express();
 
@@ -29,10 +29,13 @@ app.get("/", (req, res) => {
   });
 });
 
+
 // Admin Routes
 app.use("/api/admin", adminRoutes);
 app.use("/api/admin/dashboard", adminDashboardRoutes);
 app.use("/api/admin/officials", adminOfficialRoutes);
+
+// User Routes
 app.use("/api/users", userAuthRoutes);
 
 // Handle Unknown Routes
