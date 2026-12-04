@@ -7,6 +7,7 @@ const documentSchema = new mongoose.Schema(
       type: String,
       trim: true,
       required: true,
+      maxlength: 100,
     },
 
     url: {
@@ -55,6 +56,13 @@ const officialRequestSchema = new mongoose.Schema(
       required: true,
     },
 
+    // Existing responsibility being modified
+    responsibilityId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Responsibility",
+      default: null,
+    },
+
     // Official designation
     designation: {
       type: String,
@@ -62,7 +70,7 @@ const officialRequestSchema = new mongoose.Schema(
       maxlength: 100,
     },
 
-    // Department requested by the applicant
+    // Requested department
     departmentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Department",
@@ -90,7 +98,7 @@ const officialRequestSchema = new mongoose.Schema(
       default: null,
     },
 
-    // Requested areas or wards
+    // Requested wards
     requestedAreaIds: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -134,14 +142,14 @@ const officialRequestSchema = new mongoose.Schema(
       default: null,
     },
 
-    // Reason for approval or rejection
+    // Approval or rejection reason
     reviewReason: {
       type: String,
       trim: true,
       maxlength: 500,
     },
 
-    // Date when the request was reviewed
+    // Review date
     reviewedAt: {
       type: Date,
       default: null,
@@ -154,79 +162,255 @@ const officialRequestSchema = new mongoose.Schema(
 
 // VALIDATE REQUEST DETAILS
 officialRequestSchema.pre("validate", function () {
-  // MLA applications must specify a constituency
-  if (
-    this.requestedRole === "authorized_official" &&
-    !this.constituencyId
-  ) {
-    this.invalidate(
-      "constituencyId",
-      "A constituency is required for an authorized official request."
-    );
+  // Reset reviewer information for pending requests
+  if (this.status === "pending") {
+    if (
+      this.reviewedBy ||
+      this.reviewedByModel ||
+      this.reviewedAt
+    ) {
+      this.invalidate(
+        "status",
+        "Pending requests cannot contain review information."
+      );
+    }
   }
 
-  // Responsible-person applications must specify a department
-  if (this.requestedRole === "authorized") {
-    if (!this.departmentId) {
+  // Approved or rejected requests require reviewer details
+  if (["approved", "rejected"].includes(this.status)) {
+    if (!this.reviewedBy) {
       this.invalidate(
-        "departmentId",
-        "A department is required for an authorized person request."
+        "reviewedBy",
+        "A reviewer is required for a reviewed request."
       );
     }
 
-    if (!this.jurisdictionLevel) {
+    if (!this.reviewedAt) {
+      this.invalidate(
+        "reviewedAt",
+        "Review date is required."
+      );
+    }
+
+    // Determine expected reviewer collection
+    const expectedReviewer =
+      this.requestType === "registration" &&
+      this.requestedRole === "authorized_official"
+        ? "Admin"
+        : this.requestType === "role_change" &&
+          this.requestedRole === "authorized_official"
+        ? "Admin"
+        : "User";
+
+    if (
+      this.reviewedByModel &&
+      this.reviewedByModel !== expectedReviewer
+    ) {
+      this.invalidate(
+        "reviewedByModel",
+        `This request requires a ${expectedReviewer} reviewer.`
+      );
+    }
+
+    if (!this.reviewedByModel) {
+      this.invalidate(
+        "reviewedByModel",
+        "Reviewer collection is required."
+      );
+    }
+  }
+
+  // Rejected requests require a reason
+  if (
+    this.status === "rejected" &&
+    !this.reviewReason
+  ) {
+    this.invalidate(
+      "reviewReason",
+      "A rejection reason is required."
+    );
+  }
+
+  // Registration validation
+  if (this.requestType === "registration") {
+    if (this.requestedRole === "authorized_official") {
+      if (!this.constituencyId) {
+        this.invalidate(
+          "constituencyId",
+          "A constituency is required for MLA registration."
+        );
+      }
+    }
+
+    if (this.requestedRole === "authorized") {
+      this.validateResponsibilityDetails();
+    }
+  }
+
+  // Jurisdiction change validation
+  if (this.requestType === "jurisdiction_change") {
+    if (this.requestedRole !== "authorized") {
+      this.invalidate(
+        "requestedRole",
+        "Jurisdiction changes are only available for authorized persons."
+      );
+    }
+
+    if (!this.responsibilityId) {
+      this.invalidate(
+        "responsibilityId",
+        "An existing responsibility is required."
+      );
+    }
+
+    this.validateResponsibilityDetails();
+  }
+
+  // Permission change validation
+  if (this.requestType === "permission_change") {
+    if (this.requestedRole !== "authorized") {
+      this.invalidate(
+        "requestedRole",
+        "Permission changes are only available for authorized persons."
+      );
+    }
+
+    if (!this.responsibilityId) {
+      this.invalidate(
+        "responsibilityId",
+        "An existing responsibility is required."
+      );
+    }
+
+    if (!this.requestedCategoryIds.length) {
+      this.invalidate(
+        "requestedCategoryIds",
+        "At least one complaint category is required."
+      );
+    }
+  }
+
+  // Role change validation
+  if (this.requestType === "role_change") {
+    if (!this.designation) {
+      this.invalidate(
+        "designation",
+        "A designation is required for a role change."
+      );
+    }
+
+    if (
+      this.requestedRole === "authorized" &&
+      !this.departmentId
+    ) {
+      this.invalidate(
+        "departmentId",
+        "A department is required when changing to an authorized role."
+      );
+    }
+
+    if (
+      this.requestedRole === "authorized" &&
+      !this.jurisdictionLevel
+    ) {
       this.invalidate(
         "jurisdictionLevel",
         "A jurisdiction level is required."
       );
     }
 
-    // Ward-level responsibility
     if (
-      this.jurisdictionLevel === "ward" &&
-      this.requestedAreaIds.length === 0
-    ) {
-      this.invalidate(
-        "requestedAreaIds",
-        "At least one area or ward is required."
-      );
-    }
-
-    // Local-body-level responsibility
-    if (
-      this.jurisdictionLevel === "local_body" &&
-      !this.localBodyId
-    ) {
-      this.invalidate(
-        "localBodyId",
-        "A local body is required."
-      );
-    }
-
-    // Constituency-level responsibility
-    if (
-      this.jurisdictionLevel === "constituency" &&
+      this.requestedRole === "authorized_official" &&
       !this.constituencyId
     ) {
+      this.invalidate(
+        "constituencyId",
+        "A constituency is required when changing to an authorized official."
+      );
+    }
+  }
+});
+
+// RESPONSIBILITY DETAILS VALIDATION
+officialRequestSchema.methods.validateResponsibilityDetails =
+  function () {
+    // Department is mandatory
+    if (!this.departmentId) {
+      this.invalidate(
+        "departmentId",
+        "A department is required."
+      );
+    }
+
+    // Constituency is mandatory for every jurisdiction
+    if (!this.constituencyId) {
       this.invalidate(
         "constituencyId",
         "A constituency is required."
       );
     }
-  }
 
-  // Set reviewer collection according to the requested role
-  if (!this.reviewedBy) {
-    this.reviewedByModel = null;
-    return;
-  }
+    // Jurisdiction level is mandatory
+    if (!this.jurisdictionLevel) {
+      this.invalidate(
+        "jurisdictionLevel",
+        "A jurisdiction level is required."
+      );
 
-  if (this.requestedRole === "authorized_official") {
-    this.reviewedByModel = "Admin";
-  } else if (this.requestedRole === "authorized") {
-    this.reviewedByModel = "User";
-  }
-});
+      return;
+    }
+
+    // Ward-level responsibility
+    if (this.jurisdictionLevel === "ward") {
+      if (!this.localBodyId) {
+        this.invalidate(
+          "localBodyId",
+          "A local body is required for ward-level responsibility."
+        );
+      }
+
+      if (!this.requestedAreaIds.length) {
+        this.invalidate(
+          "requestedAreaIds",
+          "At least one ward is required."
+        );
+      }
+    }
+
+    // Local-body-level responsibility
+    if (this.jurisdictionLevel === "local_body") {
+      if (!this.localBodyId) {
+        this.invalidate(
+          "localBodyId",
+          "A local body is required."
+        );
+      }
+
+      if (this.requestedAreaIds.length > 0) {
+        this.invalidate(
+          "requestedAreaIds",
+          "Local-body-level requests should not contain individual wards."
+        );
+      }
+    }
+
+    // Constituency-level responsibility
+    if (this.jurisdictionLevel === "constituency") {
+      if (this.localBodyId) {
+        this.invalidate(
+          "localBodyId",
+          "Constituency-level requests cannot specify a local body."
+        );
+      }
+
+      if (this.requestedAreaIds.length > 0) {
+        this.invalidate(
+          "requestedAreaIds",
+          "Constituency-level requests cannot specify individual wards."
+        );
+      }
+    }
+  };
 
 // DATABASE INDEXES
 
@@ -236,7 +420,7 @@ officialRequestSchema.index({
   status: 1,
 });
 
-// Find requests by requested role and status
+// Find requests by role and status
 officialRequestSchema.index({
   requestedRole: 1,
   status: 1,
@@ -245,6 +429,13 @@ officialRequestSchema.index({
 // Find requests reviewed by an admin or official
 officialRequestSchema.index({
   reviewedBy: 1,
+  status: 1,
+});
+
+// Find requests related to an existing responsibility
+officialRequestSchema.index({
+  responsibilityId: 1,
+  requestType: 1,
   status: 1,
 });
 
