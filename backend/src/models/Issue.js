@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 // ISSUE SCHEMA
@@ -69,20 +70,19 @@ const issueSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      maxlength: 500,
     },
 
-    // Geographic coordinates
+    // Geographic coordinates (optional)
     coordinates: {
       latitude: {
         type: Number,
-        required: true,
         min: -90,
         max: 90,
       },
 
       longitude: {
         type: Number,
-        required: true,
         min: -180,
         max: 180,
       },
@@ -93,6 +93,7 @@ const issueSchema = new mongoose.Schema(
       {
         url: {
           type: String,
+          required: true,
           trim: true,
         },
 
@@ -100,22 +101,6 @@ const issueSchema = new mongoose.Schema(
           type: String,
           trim: true,
         },
-      },
-    ],
-
-    // Automatically identified responsibility records
-    responsibilityIds: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Responsibility",
-      },
-    ],
-
-    // Responsible persons who receive the complaint
-    responsiblePersonIds: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
       },
     ],
 
@@ -148,6 +133,7 @@ const issueSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: 500,
+      default: null,
     },
 
     rejectedAt: {
@@ -159,12 +145,15 @@ const issueSchema = new mongoose.Schema(
     resolutionNote: {
       type: String,
       trim: true,
+      maxlength: 1000,
+      default: null,
     },
 
     resolutionEvidence: [
       {
         url: {
           type: String,
+          required: true,
           trim: true,
         },
 
@@ -179,8 +168,10 @@ const issueSchema = new mongoose.Schema(
     submittedAt: {
       type: Date,
       default: Date.now,
+      required: true,
     },
 
+    // Calculated using the category resolution time
     dueDate: {
       type: Date,
       default: null,
@@ -212,6 +203,7 @@ const issueSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: 500,
+      default: null,
     },
   },
   {
@@ -219,17 +211,81 @@ const issueSchema = new mongoose.Schema(
   }
 );
 
+// VALIDATION
+
+// Coordinates must be provided together
+issueSchema.pre("validate", function () {
+  const latitude = this.coordinates?.latitude;
+  const longitude = this.coordinates?.longitude;
+
+  if (
+    (latitude !== undefined && longitude === undefined) ||
+    (latitude === undefined && longitude !== undefined)
+  ) {
+    this.invalidate(
+      "coordinates",
+      "Both latitude and longitude must be provided together."
+    );
+  }
+
+  // Rejected issues must have rejection information
+  if (this.status === "rejected") {
+    if (!this.rejectedBy) {
+      this.invalidate("rejectedBy", "Rejected issues require a reviewer.");
+    }
+
+    if (!this.rejectionReason) {
+      this.invalidate(
+        "rejectionReason",
+        "A rejection reason is required."
+      );
+    }
+
+    if (!this.rejectedAt) {
+      this.invalidate("rejectedAt", "Rejection date is required.");
+    }
+  }
+
+  // Resolved issues must have resolution information
+  if (this.status === "resolved") {
+    if (!this.resolvedAt) {
+      this.invalidate("resolvedAt", "Resolution date is required.");
+    }
+
+    if (!this.resolutionNote) {
+      this.invalidate(
+        "resolutionNote",
+        "A resolution note is required."
+      );
+    }
+  }
+
+  // Reopened issues require reopening information
+  if (this.status === "reopened") {
+    if (!this.reopenedBy) {
+      this.invalidate("reopenedBy", "Reopening authority is required.");
+    }
+
+    if (!this.reopenedAt) {
+      this.invalidate("reopenedAt", "Reopening date is required.");
+    }
+
+    if (!this.reopenReason) {
+      this.invalidate("reopenReason", "A reopening reason is required.");
+    }
+  }
+
+  // Expired issues require expiry date
+  if (this.status === "expired" && !this.expiredAt) {
+    this.invalidate("expiredAt", "Expiry date is required.");
+  }
+});
+
 // DATABASE INDEXES
 
 // Find issues reported by a resident
 issueSchema.index({
   reportedBy: 1,
-  status: 1,
-});
-
-// Find complaints received by responsible persons
-issueSchema.index({
-  responsiblePersonIds: 1,
   status: 1,
 });
 

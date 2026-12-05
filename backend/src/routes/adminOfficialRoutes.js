@@ -11,11 +11,11 @@ const {
 
 const {
   protect,
-  authorizeAdmin,
+  authorizeRoles,
 } = require("../middleware/authMiddleware");
 
 // Protect all routes with Admin authentication
-router.use(protect, authorizeAdmin);
+router.use(protect, authorizeRoles("admin"));
 
 // Get pending official registration requests
 router.get("/pending", getPendingOfficialRequests);
