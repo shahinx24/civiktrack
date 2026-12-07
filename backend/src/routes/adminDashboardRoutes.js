@@ -7,14 +7,14 @@ const {
 
 const {
   protect,
-  authorizeAdmin,
+  authorizeRoles,
 } = require("../middleware/authMiddleware");
 
 // ADMIN DASHBOARD STATISTICS
 router.get(
   "/stats",
   protect,
-  authorizeAdmin,
+  authorizeRoles("admin"),
   getAdminDashboardStats
 );
 

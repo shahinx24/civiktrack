@@ -6,10 +6,8 @@ const connectDB = require("./src/config/db");
 
 // Routes
 const authRoutes = require("./src/routes/authRoutes");
-const adminRoutes = require("./src/routes/adminRoutes");
 const adminDashboardRoutes = require("./src/routes/adminDashboardRoutes");
 const adminOfficialRoutes = require("./src/routes/adminOfficialRoutes");
-const userAuthRoutes = require("./src/routes/userAuthRoutes");
 
 const app = express();
 
@@ -32,11 +30,6 @@ app.get("/", (req, res) => {
 
 // COMMON AUTH ROUTES
 app.use("/api/auth", authRoutes);
-
-// TEMPORARY OLD AUTH ROUTES
-// Remove after common authentication migration and testing
-app.use("/api/admin", adminRoutes);
-app.use("/api/users", userAuthRoutes);
 
 // ADMIN DASHBOARD ROUTES
 app.use("/api/admin/dashboard", adminDashboardRoutes);
