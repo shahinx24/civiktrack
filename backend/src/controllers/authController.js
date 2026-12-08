@@ -2,6 +2,10 @@ const jwt = require("jsonwebtoken");
 const Admin = require("../models/Admin");
 const User = require("../models/User");
 
+const registerResident = require("../services/registration/residentRegistration");
+const registerAuthorized = require("../services/registration/authorizedRegistration");
+const registerOfficial = require("../services/registration/officialRegistration");
+
 // GENERATE JWT
 const generateToken = (account, accountType) => {
   if (!process.env.JWT_SECRET) {
@@ -22,12 +26,19 @@ const generateToken = (account, accountType) => {
   );
 };
 
-// REGISTER RESIDENT
+// COMMON REGISTRATION
 const registerUser = async (req, res) => {
   try {
-    const { name, email, phone, password } = req.body;
+    const {
+      name,
+      email,
+      phone,
+      password,
+      role = "resident",
+      ...registrationDetails
+    } = req.body;
 
-    // Validate required fields
+    // Validate common required fields
     if (
       typeof name !== "string" ||
       typeof email !== "string" ||
@@ -95,56 +106,69 @@ const registerUser = async (req, res) => {
       });
     }
 
-    // Check email in both collections
-    const [existingUser, existingAdmin] = await Promise.all([
-      User.findOne({ email: normalizedEmail }),
-      Admin.findOne({ email: normalizedEmail }),
-    ]);
+    // Validate role
+    const registrationServices = {
+      resident: registerResident,
+      authorized: registerAuthorized,
+      authorized_official: registerOfficial,
+    };
 
-    if (existingUser || existingAdmin) {
-      return res.status(409).json({
+    const registrationService = registrationServices[role];
+
+    if (!registrationService) {
+      return res.status(400).json({
         success: false,
-        message: "An account with this email already exists.",
+        message: "Invalid registration role.",
       });
     }
 
-    // Check existing phone
-    if (normalizedPhone) {
-      const existingPhone = await User.findOne({
-        phone: normalizedPhone,
+    // Validate official designation
+    if (
+      role !== "resident" &&
+      (typeof registrationDetails.designation !== "string" ||
+        !registrationDetails.designation.trim())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Designation is required for official registration.",
       });
-
-      if (existingPhone) {
-        return res.status(409).json({
-          success: false,
-          message: "This phone number is already registered.",
-        });
-      }
     }
 
-    // Create resident account
-    const user = await User.create({
+    // Register account based on role
+    const result = await registrationService({
       name: normalizedName,
       email: normalizedEmail,
       phone: normalizedPhone,
-      passwordHash: password,
-      role: "resident",
-      accountStatus: "active",
-      isPhoneVerified: false,
+      password,
+      ...registrationDetails,
     });
+
+    const user = result.user || result;
+
+    // Prepare user response
+    const userData = {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+      accountStatus: user.accountStatus,
+      isPhoneVerified: user.isPhoneVerified,
+    };
 
     return res.status(201).json({
       success: true,
-      message: "Registration successful. You can now log in.",
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        accountStatus: user.accountStatus,
-        isPhoneVerified: user.isPhoneVerified,
-      },
+      message:
+        role === "resident"
+          ? "Registration successful. You can now log in."
+          : "Registration submitted successfully. Your account is awaiting approval.",
+      user: userData,
+      ...(result.officialRequest && {
+        request: {
+          id: result.officialRequest._id,
+          status: result.officialRequest.status,
+        },
+      }),
     });
 
   } catch (error) {
@@ -155,11 +179,20 @@ const registerUser = async (req, res) => {
       });
     }
 
+    if (error.name === "ValidationError") {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
     console.error("Registration Error:", error);
 
-    return res.status(500).json({
+    return res.status(error.statusCode || 500).json({
       success: false,
-      message: "Registration failed.",
+      message: error.statusCode
+        ? error.message
+        : "Registration failed.",
     });
   }
 };
@@ -233,7 +266,6 @@ const login = async (req, res) => {
           message: "Your account has been deactivated.",
         });
       }
-
     } else {
       account = user;
       accountType = "user";
