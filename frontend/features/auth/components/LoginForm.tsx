@@ -21,15 +21,10 @@ export default function LoginForm() {
     setLoading(true);
 
     try {
-      const response = await loginUser({
-        email,
-        password,
-      });
+      const response = await loginUser({ email, password });
 
-      // STORE TOKEN
       localStorage.setItem("token", response.token);
 
-      // ROLE-BASED NAVIGATION
       if (response.accountType === "admin") {
         router.push("/admin/dashboard");
       } else if (response.user?.role === "resident") {
@@ -51,9 +46,12 @@ export default function LoginForm() {
   };
 
   return (
-    <form onSubmit={handleLogin}>
+    <form onSubmit={handleLogin} className="space-y-5">
+
       <div>
-        <label htmlFor="email">Email Address</label>
+        <label htmlFor="email" className="mb-2 block text-sm font-medium text-slate-700">
+          Email Address
+        </label>
         <input
           id="email"
           type="email"
@@ -61,11 +59,14 @@ export default function LoginForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
+          className="w-full rounded-lg border border-gray-300 px-4 py-3 text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
         />
       </div>
 
       <div>
-        <label htmlFor="password">Password</label>
+        <label htmlFor="password" className="mb-2 block text-sm font-medium text-slate-700">
+          Password
+        </label>
         <input
           id="password"
           type="password"
@@ -73,14 +74,24 @@ export default function LoginForm() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
+          className="w-full rounded-lg border border-gray-300 px-4 py-3 text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
         />
       </div>
 
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p className="text-sm text-red-600" role="alert">
+          {error}
+        </p>
+      )}
 
-      <button type="submit" disabled={loading}>
+      <button
+        type="submit"
+        disabled={loading}
+        className="w-full rounded-lg bg-teal-700 px-4 py-3 font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+      >
         {loading ? "Logging in..." : "Login"}
       </button>
+
     </form>
   );
 }
