@@ -1,6 +1,10 @@
 const express = require("express");
 const cors = require("cors");
-require("dotenv").config();
+const path = require("node:path");
+require("dotenv").config({ path: path.join(__dirname, ".env") });
+
+const otpDelivery = require("./src/services/otpDelivery");
+otpDelivery.assertDevelopmentModeAllowed();
 
 const connectDB = require("./src/config/db");
 
@@ -8,6 +12,12 @@ const connectDB = require("./src/config/db");
 const authRoutes = require("./src/routes/authRoutes");
 const adminDashboardRoutes = require("./src/routes/adminDashboardRoutes");
 const adminOfficialRoutes = require("./src/routes/adminOfficialRoutes");
+const adminUserRoutes = require("./src/routes/adminUserRoutes");
+const adminMasterDataRoutes = require("./src/routes/adminMasterDataRoutes");
+const officialRoutes = require("./src/routes/officialRoutes");
+const masterDataRoutes = require("./src/routes/masterDataRoutes");
+const issueRoutes = require("./src/routes/issueRoutes");
+const notificationRoutes = require("./src/routes/notificationRoutes");
 
 const app = express();
 
@@ -36,6 +46,22 @@ app.use("/api/admin/dashboard", adminDashboardRoutes);
 
 // ADMIN OFFICIAL ROUTES
 app.use("/api/admin/officials", adminOfficialRoutes);
+
+// ADMIN USER MANAGEMENT ROUTES
+app.use("/api/admin/users", adminUserRoutes);
+
+// ADMIN MASTER DATA AND AUDIT LOG ROUTES
+app.use("/api/admin", adminMasterDataRoutes);
+
+// MLA OFFICIAL ROUTES
+app.use("/api/official", officialRoutes);
+
+// RESIDENT ISSUE AND NOTIFICATION ROUTES
+app.use("/api/issues", issueRoutes);
+app.use("/api/notifications", notificationRoutes);
+
+// PUBLIC READ-ONLY MASTER DATA
+app.use("/api", masterDataRoutes);
 
 // HANDLE UNKNOWN ROUTES
 app.use((req, res) => {

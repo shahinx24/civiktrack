@@ -123,6 +123,14 @@ const protect = async (req, res, next) => {
           message: "Your account access has been restricted.",
         });
       }
+
+      if (!account.isEmailVerified || !account.isPhoneVerified) {
+        return res.status(403).json({
+          success: false,
+          code: "VERIFICATION_REQUIRED",
+          message: "Verify your email address and phone number before continuing.",
+        });
+      }
     } else {
       return res.status(403).json({
         success: false,
@@ -145,6 +153,7 @@ const protect = async (req, res, next) => {
       email: account.email,
       role: account.role,
       accountType: decoded.accountType,
+      isActive: account.isActive,
     };
 
     // Attach additional User information
@@ -153,6 +162,8 @@ const protect = async (req, res, next) => {
       req.user.accountStatus = account.accountStatus;
       req.user.isBlacklisted = account.isBlacklisted;
       req.user.isPhoneVerified = account.isPhoneVerified;
+      req.user.isEmailVerified = account.isEmailVerified;
+      req.user.profileImage = account.profileImage;
     }
 
     return next();

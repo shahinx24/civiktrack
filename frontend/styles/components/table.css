@@ -1,0 +1,129 @@
+.ct-table-card {
+  overflow: hidden;
+}
+
+.ct-table-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid #f1f5f9;
+  padding: 1rem 1.25rem;
+}
+
+.ct-table-card__title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ct-navy);
+}
+
+.ct-table-card__subtitle {
+  font-size: 0.75rem;
+  color: var(--ct-text-muted);
+}
+
+.ct-table-wrap {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ct-table__scroll-hint {
+  display: none;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--ct-border);
+  background: var(--ct-surface-muted);
+  font-size: 0.6875rem;
+  color: var(--ct-text-muted);
+  text-align: right;
+}
+
+.ct-table {
+  width: 100%;
+  min-width: 48rem;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.ct-table thead tr {
+  background: var(--ct-surface-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ct-text-muted);
+}
+
+.ct-table th {
+  padding: 0.75rem 1rem;
+}
+
+.ct-table tbody tr {
+  border-top: 1px solid #f1f5f9;
+  transition: background-color 0.12s ease;
+}
+
+.ct-table tbody tr:hover {
+  background: rgba(248, 250, 252, 0.8);
+}
+
+.ct-table td {
+  padding: 0.875rem 1rem;
+  color: var(--ct-text-secondary);
+}
+
+.ct-table__cell--right {
+  text-align: right;
+}
+
+.ct-table__primary {
+  font-weight: 700;
+  color: var(--ct-navy);
+}
+
+.ct-table__secondary {
+  font-size: 0.6875rem;
+  color: var(--ct-text-muted);
+}
+
+.ct-table__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #f1f5f9;
+  padding: 0.75rem 1rem;
+  font-size: 0.75rem;
+  color: var(--ct-text-secondary);
+}
+
+.ct-table__pagination-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (max-width: 480px) {
+  .ct-table-card__header {
+    padding: 0.875rem 1rem;
+  }
+
+  @media (max-width: 767px) {
+    .ct-table__scroll-hint {
+      display: block;
+    }
+  }
+
+  .ct-table__pagination {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+  }
+
+  .ct-table__pagination-actions > * {
+    flex: 1;
+  }
+}

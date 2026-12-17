@@ -16,26 +16,35 @@ const localBodySchema = new mongoose.Schema(
       required: true,
       enum: [
         "Grama Panchayat",
+        "Block Panchayat",
+        "District Panchayat",
         "Municipality",
         "Municipal Corporation",
       ],
     },
 
-    // UNIQUE LOCAL BODY CODE
+    // Official code when available
     code: {
       type: String,
-      required: true,
-      unique: true,
       trim: true,
       uppercase: true,
       maxlength: 30,
     },
 
-    // CONSTITUENCY
+    // A local body may not map to a single assembly constituency
     constituencyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Constituency",
-      required: true,
+      default: undefined,
+    },
+
+    wardCount: {
+      type: Number,
+      min: 1,
+      validate: {
+        validator: Number.isInteger,
+        message: "Ward count must be a positive integer.",
+      },
     },
 
     // DISTRICT
@@ -70,6 +79,14 @@ localBodySchema.index({
   constituencyId: 1,
   isActive: 1,
 });
+localBodySchema.index(
+  { code: 1 },
+  { unique: true, sparse: true, name: "code_1_sparse" }
+);
+localBodySchema.index(
+  { district: 1, state: 1, name: 1 },
+  { unique: true, name: "district_1_state_1_name_1" }
+);
 
 const LocalBody = mongoose.model("LocalBody", localBodySchema);
 

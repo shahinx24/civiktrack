@@ -27,6 +27,9 @@ const auditLogSchema = new mongoose.Schema(
         "user_blocked",
         "user_unblocked",
         "user_deleted",
+        "user_status_changed",
+        "user_blacklisted",
+        "user_unblacklisted",
 
         // Official request activities
         "official_request_submitted",
@@ -46,6 +49,11 @@ const auditLogSchema = new mongoose.Schema(
         "responsibility_created",
         "responsibility_updated",
         "responsibility_deactivated",
+
+        // Master data administration
+        "configuration_created",
+        "configuration_updated",
+        "configuration_deactivated",
 
         // Performance and accountability
         "performance_record_created",
@@ -80,6 +88,9 @@ const auditLogSchema = new mongoose.Schema(
         "Notification",
         "Responsibility",
         "PerformanceRecord",
+        "Constituency",
+        "LocalBody",
+        "Area",
         "Department",
         "Category",
       ],

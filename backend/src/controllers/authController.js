@@ -42,32 +42,23 @@ const registerUser = async (req, res) => {
     if (
       typeof name !== "string" ||
       typeof email !== "string" ||
+      typeof phone !== "string" ||
       typeof password !== "string" ||
       !name.trim() ||
       !email.trim() ||
+      !phone.trim() ||
       !password
     ) {
       return res.status(400).json({
         success: false,
-        message: "Name, email, and password are required.",
+        message: "Name, email, phone number, and password are required.",
       });
     }
 
     // Validate phone type
-    if (
-      phone !== undefined &&
-      phone !== null &&
-      typeof phone !== "string"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid phone number.",
-      });
-    }
-
     const normalizedName = name.trim();
     const normalizedEmail = email.trim().toLowerCase();
-    const normalizedPhone = phone ? phone.trim() : undefined;
+    const normalizedPhone = phone.trim();
 
     // Validate name
     if (normalizedName.length > 100) {
@@ -96,10 +87,7 @@ const registerUser = async (req, res) => {
     }
 
     // Validate phone
-    if (
-      normalizedPhone &&
-      !/^\+?[0-9]{10,15}$/.test(normalizedPhone)
-    ) {
+    if (!/^\+?[0-9]{10,15}$/.test(normalizedPhone)) {
       return res.status(400).json({
         success: false,
         message: "Please provide a valid phone number.",
@@ -153,6 +141,7 @@ const registerUser = async (req, res) => {
       phone: user.phone,
       role: user.role,
       accountStatus: user.accountStatus,
+      isEmailVerified: user.isEmailVerified,
       isPhoneVerified: user.isPhoneVerified,
     };
 
@@ -160,8 +149,8 @@ const registerUser = async (req, res) => {
       success: true,
       message:
         role === "resident"
-          ? "Registration successful. You can now log in."
-          : "Registration submitted successfully. Your account is awaiting approval.",
+          ? "Registration successful. Verify your email and phone before signing in."
+          : "Registration submitted successfully. Verify your email and phone; your account will remain pending until approved.",
       user: userData,
       ...(result.officialRequest && {
         request: {
@@ -175,7 +164,7 @@ const registerUser = async (req, res) => {
     if (error.code === 11000) {
       return res.status(409).json({
         success: false,
-        message: "Email or phone number already registered.",
+        message: "This email address is already registered.",
       });
     }
 
@@ -278,14 +267,6 @@ const login = async (req, res) => {
         });
       }
 
-      // Check account status
-      if (user.accountStatus !== "active") {
-        return res.status(403).json({
-          success: false,
-          message: "Your account is not active.",
-        });
-      }
-
       // Check blacklist
       if (user.isBlacklisted) {
         return res.status(403).json({
@@ -305,6 +286,24 @@ const login = async (req, res) => {
       });
     }
 
+    if (
+      accountType === "user" &&
+      (!user.isEmailVerified || !user.isPhoneVerified)
+    ) {
+      return res.status(403).json({
+        success: false,
+        code: "VERIFICATION_REQUIRED",
+        message: "Verify your email address and phone number before signing in.",
+      });
+    }
+
+    if (accountType === "user" && user.accountStatus !== "active") {
+      return res.status(403).json({
+        success: false,
+        message: "Your account is not active.",
+      });
+    }
+
     // Generate JWT
     const token = generateToken(account, accountType);
 
@@ -320,6 +319,7 @@ const login = async (req, res) => {
     if (accountType === "user") {
       accountData.phone = account.phone;
       accountData.accountStatus = account.accountStatus;
+      accountData.isEmailVerified = account.isEmailVerified;
       accountData.isPhoneVerified = account.isPhoneVerified;
     }
 

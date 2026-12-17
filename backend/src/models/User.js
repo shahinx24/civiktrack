@@ -54,8 +54,7 @@ const userSchema = new mongoose.Schema(
 
     phone: {
       type: String,
-      unique: true,
-      sparse: true,
+      required: true,
       trim: true,
       set: (value) => {
         if (typeof value !== "string") return value;
@@ -86,6 +85,11 @@ const userSchema = new mongoose.Schema(
     },
 
     isPhoneVerified: {
+      type: Boolean,
+      default: false,
+    },
+
+    isEmailVerified: {
       type: Boolean,
       default: false,
     },

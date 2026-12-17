@@ -1,0 +1,119 @@
+.ct-sidebar {
+  display: none;
+  width: var(--ct-sidebar-width);
+  flex-shrink: 0;
+  flex-direction: column;
+  background: var(--ct-navy);
+  padding: 1.5rem 1rem;
+  color: var(--ct-navy-text);
+}
+
+@media (min-width: 768px) {
+  .ct-sidebar {
+    display: flex;
+  }
+}
+
+.ct-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 0.5rem;
+  margin-bottom: 1.5rem;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.ct-sidebar__section {
+  padding: 0 0.75rem 0.75rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ct-navy-muted);
+}
+
+.ct-sidebar__nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.ct-sidebar__link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: var(--ct-radius-md);
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ct-navy-text);
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ct-sidebar__link:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.ct-sidebar__link--active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  box-shadow: inset 3px 0 0 var(--ct-teal-accent);
+}
+
+.ct-sidebar__icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.ct-sidebar__footer {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  padding-top: 1rem;
+}
+
+.ct-sidebar__logout {
+  display: flex;
+  width: 100%;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.75rem;
+  border: 0;
+  border-radius: var(--ct-radius-md);
+  background: transparent;
+  padding: 0.625rem 0.875rem;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fecaca;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ct-sidebar__logout:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ffffff;
+}
+
+.ct-mobile-drawer-nav {
+  max-height: 60vh;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--ct-border);
+  background: var(--ct-navy);
+  padding: 0.75rem 1rem;
+  color: var(--ct-navy-text);
+}
+
+@media (min-width: 768px) {
+  .ct-mobile-drawer-nav {
+    display: none;
+  }
+}

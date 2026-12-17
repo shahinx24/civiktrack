@@ -1,19 +1,55 @@
 const OfficialRequest = require("../models/OfficialRequest");
 const User = require("../models/User");
 
+const populateOfficialRequest = (query) =>
+  query
+    .populate("userId", "name email phone")
+    .populate("departmentId", "name")
+    .populate("constituencyId", "name")
+    .populate("localBodyId", "name")
+    .populate("requestedAreaIds", "name")
+    .populate("requestedCategoryIds", "name");
+
+const findAdminReviewableRequest = async (requestId, res) => {
+  const request = await OfficialRequest.findById(requestId);
+
+  if (!request) {
+    res.status(404).json({
+      success: false,
+      message: "Official request not found.",
+    });
+    return null;
+  }
+
+  if (request.status !== "pending") {
+    res.status(400).json({
+      success: false,
+      message: "This request has already been reviewed.",
+    });
+    return null;
+  }
+
+  // Admin handles authorized official approvals and rejections
+  if (
+    request.requestedRole !== "authorized_official" ||
+    !["registration", "role_change"].includes(request.requestType)
+  ) {
+    res.status(403).json({
+      success: false,
+      message: "This request must be reviewed by an authorized official.",
+    });
+    return null;
+  }
+
+  return request;
+};
+
 // GET PENDING OFFICIAL REQUESTS
 const getPendingOfficialRequests = async (req, res) => {
   try {
-    const requests = await OfficialRequest.find({
-      status: "pending",
-    })
-      .populate("userId", "name email phone")
-      .populate("departmentId", "name")
-      .populate("constituencyId", "name")
-      .populate("localBodyId", "name")
-      .populate("requestedAreaIds", "name")
-      .populate("requestedCategoryIds", "name")
-      .sort({ createdAt: -1 });
+    const requests = await populateOfficialRequest(
+      OfficialRequest.find({ status: "pending" })
+    ).sort({ createdAt: -1 });
 
     return res.status(200).json({
       success: true,
@@ -44,13 +80,7 @@ const getAllOfficialRequests = async (req, res) => {
     const limitNumber = Math.min(100, Math.max(1, Number(limit)));
 
     const [requests, total] = await Promise.all([
-      OfficialRequest.find(filter)
-        .populate("userId", "name email phone")
-        .populate("departmentId", "name")
-        .populate("constituencyId", "name")
-        .populate("localBodyId", "name")
-        .populate("requestedAreaIds", "name")
-        .populate("requestedCategoryIds", "name")
+      populateOfficialRequest(OfficialRequest.find(filter))
         .sort({ createdAt: -1 })
         .skip((pageNumber - 1) * limitNumber)
         .limit(limitNumber),
@@ -79,13 +109,9 @@ const getAllOfficialRequests = async (req, res) => {
 // GET SINGLE OFFICIAL REQUEST
 const getOfficialRequestById = async (req, res) => {
   try {
-    const request = await OfficialRequest.findById(req.params.id)
-      .populate("userId", "name email phone")
-      .populate("departmentId", "name")
-      .populate("constituencyId", "name")
-      .populate("localBodyId", "name")
-      .populate("requestedAreaIds", "name")
-      .populate("requestedCategoryIds", "name");
+    const request = await populateOfficialRequest(
+      OfficialRequest.findById(req.params.id)
+    );
 
     if (!request) {
       return res.status(404).json({
@@ -111,32 +137,8 @@ const getOfficialRequestById = async (req, res) => {
 // APPROVE OFFICIAL REQUEST
 const approveOfficialRequest = async (req, res) => {
   try {
-    const request = await OfficialRequest.findById(req.params.id);
-
-    if (!request) {
-      return res.status(404).json({
-        success: false,
-        message: "Official request not found.",
-      });
-    }
-
-    if (request.status !== "pending") {
-      return res.status(400).json({
-        success: false,
-        message: "This request has already been reviewed.",
-      });
-    }
-
-    // Admin handles authorized official approvals
-    if (
-      request.requestedRole !== "authorized_official" ||
-      !["registration", "role_change"].includes(request.requestType)
-    ) {
-      return res.status(403).json({
-        success: false,
-        message: "This request must be reviewed by an authorized official.",
-      });
-    }
+    const request = await findAdminReviewableRequest(req.params.id, res);
+    if (!request) return;
 
     const user = await User.findById(request.userId);
 
@@ -204,32 +206,8 @@ const rejectOfficialRequest = async (req, res) => {
       });
     }
 
-    const request = await OfficialRequest.findById(req.params.id);
-
-    if (!request) {
-      return res.status(404).json({
-        success: false,
-        message: "Official request not found.",
-      });
-    }
-
-    if (request.status !== "pending") {
-      return res.status(400).json({
-        success: false,
-        message: "This request has already been reviewed.",
-      });
-    }
-
-    // Admin handles authorized official rejections
-    if (
-      request.requestedRole !== "authorized_official" ||
-      !["registration", "role_change"].includes(request.requestType)
-    ) {
-      return res.status(403).json({
-        success: false,
-        message: "This request must be reviewed by an authorized official.",
-      });
-    }
+    const request = await findAdminReviewableRequest(req.params.id, res);
+    if (!request) return;
 
     request.status = "rejected";
     request.reviewedBy = req.user._id;

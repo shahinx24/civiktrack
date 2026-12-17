@@ -1,0 +1,131 @@
+.ct-admin-section-label {
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ct-text-muted);
+}
+
+.ct-admin-request-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: var(--ct-radius-md);
+  border: 1px solid var(--ct-border);
+  padding: 0.875rem;
+  transition: border-color 0.15s ease;
+}
+
+.ct-admin-request-row:hover {
+  border-color: var(--ct-border-strong);
+}
+
+.ct-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.ct-telemetry-tile {
+  border-radius: var(--ct-radius-md);
+  padding: 0.75rem;
+}
+
+.ct-telemetry-tile--neutral {
+  background: var(--ct-surface-muted);
+  color: var(--ct-navy);
+}
+
+.ct-telemetry-tile--amber {
+  background: var(--ct-amber-bg);
+  color: var(--ct-amber-text);
+}
+
+.ct-telemetry-tile--green {
+  background: var(--ct-green-bg);
+  color: var(--ct-green-text);
+}
+
+.ct-telemetry-tile--red {
+  background: var(--ct-red-bg);
+  color: var(--ct-red-text);
+}
+
+.ct-telemetry-tile__val {
+  margin-top: 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.ct-quick-action-card {
+  display: block;
+  border-radius: var(--ct-radius-lg);
+  border: 1px solid var(--ct-border);
+  background: var(--ct-surface);
+  padding: 1.25rem;
+  transition: border-color 0.15s ease;
+}
+
+.ct-quick-action-card:hover {
+  border-color: var(--ct-teal);
+}
+
+.ct-quick-action-card__title {
+  font-weight: 700;
+  color: var(--ct-navy);
+}
+
+.ct-quick-action-card__desc {
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--ct-text-muted);
+}
+
+.ct-detail-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-radius: var(--ct-radius-md);
+  background: var(--ct-surface-muted);
+  padding: 1rem;
+}
+
+.ct-detail-grid {
+  display: grid;
+  gap: 0.75rem;
+  border-radius: var(--ct-radius-md);
+  border: 1px solid var(--ct-border);
+  padding: 1rem;
+  font-size: 0.875rem;
+}
+
+@media (min-width: 640px) {
+  .ct-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ct-doc-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: var(--ct-radius-sm);
+  border: 1px solid var(--ct-border);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+}
+
+.ct-config-code {
+  border-radius: 0.375rem;
+  background: #f1f5f9;
+  padding: 0.125rem 0.5rem;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.6875rem;
+  color: var(--ct-text-secondary);
+}

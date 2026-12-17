@@ -1,0 +1,131 @@
+.ct-workspace-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.ct-workspace-split {
+  display: grid;
+  gap: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+  .ct-workspace-split {
+    grid-template-columns: 1.4fr 0.9fr;
+  }
+}
+
+.ct-summary-card {
+  padding: 1.5rem;
+}
+
+.ct-summary-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.ct-summary-card__title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ct-navy);
+}
+
+.ct-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.ct-summary-list__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid #f1f5f9;
+  padding-bottom: 0.5rem;
+}
+
+.ct-summary-list__row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.ct-policy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--ct-text-secondary);
+}
+
+.ct-policy-item {
+  border-radius: var(--ct-radius-sm);
+  background: var(--ct-surface-muted);
+  padding: 0.625rem 0.75rem;
+}
+
+.ct-policy-item--warn {
+  background: var(--ct-amber-bg);
+  color: var(--ct-amber-text);
+}
+
+.ct-profile-card {
+  max-width: 42rem;
+  padding: 1.5rem;
+}
+
+.ct-profile-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #f1f5f9;
+  padding-bottom: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.ct-profile-grid {
+  display: grid;
+  gap: 1rem;
+  font-size: 0.875rem;
+}
+
+@media (min-width: 640px) {
+  .ct-profile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ct-profile-grid__label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ct-text-muted);
+}
+
+.ct-profile-grid__value {
+  margin-top: 0.25rem;
+  font-weight: 600;
+  color: var(--ct-navy);
+}
+
+.ct-report-form-card {
+  max-width: 48rem;
+  padding: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .ct-report-form-card {
+    padding: 2rem;
+  }
+}
+
+.ct-sla-note {
+  border-radius: var(--ct-radius-md);
+  border: 1px solid var(--ct-border);
+  background: var(--ct-surface-muted);
+  padding: 0.75rem 1rem;
+  font-size: 0.75rem;
+  color: var(--ct-text-secondary);
+}

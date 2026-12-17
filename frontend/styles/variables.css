@@ -1,0 +1,55 @@
+:root {
+  --ct-bg: #f4f7fb;
+  --ct-surface: #ffffff;
+  --ct-surface-muted: #f8fafc;
+  --ct-text: #1e293b;
+  --ct-text-secondary: #475569;
+  --ct-text-muted: #64748b;
+
+  --ct-navy: #173b57;
+  --ct-navy-dark: #102e46;
+  --ct-navy-text: #d6e4ef;
+  --ct-navy-muted: #9fb9cc;
+
+  --ct-teal: #168c83;
+  --ct-teal-dark: #11716a;
+  --ct-teal-light: #e5f6f1;
+  --ct-teal-lighter: #dff4ee;
+  --ct-teal-accent: #57d2bd;
+  --ct-teal-border: #99f6e4;
+
+  --ct-border: #e2e8f0;
+  --ct-border-strong: #cbd5e1;
+
+  --ct-blue-bg: #eff6ff;
+  --ct-blue-text: #1d4ed8;
+  --ct-blue-border: #bfdbfe;
+
+  --ct-green-bg: #ecfdf5;
+  --ct-green-text: #047857;
+  --ct-green-border: #a7f3d0;
+
+  --ct-amber-bg: #fffbeb;
+  --ct-amber-text: #92400e;
+  --ct-amber-border: #fde68a;
+
+  --ct-red-bg: #fef2f2;
+  --ct-red-text: #b91c1c;
+  --ct-red-border: #fecaca;
+
+  --ct-purple-bg: #f5f3ff;
+  --ct-purple-text: #6d28d9;
+  --ct-purple-border: #ddd6fe;
+
+  --ct-radius-sm: 0.5rem;
+  --ct-radius-md: 0.75rem;
+  --ct-radius-lg: 1rem;
+  --ct-radius-xl: 1.5rem;
+
+  --ct-shadow-card: 0 3px 10px rgba(23, 59, 87, 0.04);
+  --ct-shadow-elevated: 0 10px 30px rgba(23, 59, 87, 0.08);
+  --ct-shadow-modal: 0 20px 45px rgba(15, 23, 42, 0.18);
+
+  --ct-topbar-height: 4.5rem;
+  --ct-sidebar-width: 16rem;
+}

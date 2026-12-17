@@ -72,21 +72,6 @@ const issueSchema = new mongoose.Schema(
       maxlength: 500,
     },
 
-    // Geographic coordinates (optional)
-    coordinates: {
-      latitude: {
-        type: Number,
-        min: -90,
-        max: 90,
-      },
-
-      longitude: {
-        type: Number,
-        min: -180,
-        max: 180,
-      },
-    },
-
     // Uploaded issue images
     images: [
       {
@@ -212,21 +197,7 @@ const issueSchema = new mongoose.Schema(
 
 // VALIDATION
 
-// Coordinates must be provided together
 issueSchema.pre("validate", function () {
-  const latitude = this.coordinates?.latitude;
-  const longitude = this.coordinates?.longitude;
-
-  if (
-    (latitude !== undefined && longitude === undefined) ||
-    (latitude === undefined && longitude !== undefined)
-  ) {
-    this.invalidate(
-      "coordinates",
-      "Both latitude and longitude must be provided together."
-    );
-  }
-
   // Rejected issues must have rejection information
   if (this.status === "rejected") {
     if (!this.rejectedBy) {

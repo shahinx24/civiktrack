@@ -1,0 +1,95 @@
+.ct-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.ct-field__label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.ct-field__req {
+  margin-left: 0.15rem;
+  color: #dc2626;
+}
+
+.ct-field__hint {
+  font-size: 0.75rem;
+  color: var(--ct-text-muted);
+}
+
+.ct-field__error {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #dc2626;
+}
+
+.ct-input,
+.ct-select,
+.ct-textarea {
+  width: 100%;
+  border-radius: var(--ct-radius-md);
+  border: 1px solid var(--ct-border-strong);
+  background: var(--ct-surface);
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  color: var(--ct-text);
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ct-input::placeholder,
+.ct-textarea::placeholder {
+  color: #94a3b8;
+}
+
+.ct-input:focus,
+.ct-select:focus,
+.ct-textarea:focus {
+  border-color: var(--ct-teal);
+  box-shadow: 0 0 0 3px rgba(22, 140, 131, 0.15);
+}
+
+.ct-input:disabled,
+.ct-select:disabled,
+.ct-textarea:disabled {
+  cursor: not-allowed;
+  background: var(--ct-surface-muted);
+  color: var(--ct-text-muted);
+}
+
+.ct-textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.ct-password-wrap {
+  position: relative;
+}
+
+.ct-password-wrap .ct-input {
+  padding-right: 4rem;
+}
+
+.ct-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.625rem;
+  transform: translateY(-50%);
+  cursor: pointer;
+  border: 0;
+  border-radius: var(--ct-radius-sm);
+  background: transparent;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ct-text-muted);
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.ct-password-toggle:hover {
+  background: #f1f5f9;
+  color: var(--ct-navy);
+}
