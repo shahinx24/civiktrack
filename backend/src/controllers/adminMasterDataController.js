@@ -5,6 +5,7 @@ const Category = require("../models/Category");
 const Constituency = require("../models/Constituency");
 const Department = require("../models/Department");
 const LocalBody = require("../models/LocalBody");
+const { syncLocalBodyWards } = require("../services/localBodyWardSync");
 
 const RESOURCES = {
   constituencies: {
@@ -16,6 +17,9 @@ const RESOURCES = {
     dependentModel: LocalBody,
     dependentField: "constituencyId",
     dependentLabel: "local bodies",
+    additionalDependents: [
+      { model: Area, field: "constituencyId", label: "areas" },
+    ],
   },
   "local-bodies": {
     model: LocalBody,
@@ -24,19 +28,13 @@ const RESOURCES = {
       "name",
       "type",
       "code",
-      "constituencyId",
       "wardCount",
       "district",
       "state",
       "isActive",
     ],
     searchFields: ["name", "code", "district"],
-    populate: [
-      {
-        path: "constituencyId",
-        select: "name constituencyCode district state",
-      },
-    ],
+    populate: [],
     dependentModel: Area,
     dependentField: "localBodyId",
     dependentLabel: "areas",
@@ -48,7 +46,6 @@ const RESOURCES = {
       "name",
       "wardNumber",
       "localBodyId",
-      "constituencyId",
       "district",
       "state",
       "pincode",
@@ -58,11 +55,7 @@ const RESOURCES = {
     populate: [
       {
         path: "localBodyId",
-        select: "name code constituencyId district state",
-      },
-      {
-        path: "constituencyId",
-        select: "name constituencyCode district state",
+        select: "name type district state",
       },
     ],
   },
@@ -84,6 +77,7 @@ const RESOURCES = {
       "description",
       "icon",
       "departmentId",
+      "sharedDepartmentIds",
       "resolutionTime",
       "resolutionTimeUnit",
       "isActive",
@@ -155,43 +149,30 @@ const populateResourceQuery = (query, resource) => {
 const validateActiveReferences = async (resourceName, record, session) => {
   if (!record.isActive) return;
 
-  if (resourceName === "local-bodies") {
-    if (!record.constituencyId) return;
-    const constituency = await Constituency.findOne({
-      _id: record.constituencyId,
+  if (resourceName === "areas") {
+    const localBody = await LocalBody.findOne({
+      _id: record.localBodyId,
       isActive: true,
     })
       .session(session)
-      .select("_id");
-    if (!constituency) {
-      throw createHttpError(400, "Select an active constituency.");
+      .select("district state wardCount");
+    if (!localBody) {
+      throw createHttpError(400, "Select an active local body.");
     }
-  }
-
-  if (resourceName === "areas") {
-    const [localBody, constituency] = await Promise.all([
-      LocalBody.findOne({
-        _id: record.localBodyId,
-        isActive: true,
-      })
-        .session(session)
-        .select("constituencyId"),
-      Constituency.findOne({
-        _id: record.constituencyId,
-        isActive: true,
-      })
-        .session(session)
-        .select("_id"),
-    ]);
-    if (!localBody || !constituency) {
-      throw createHttpError(400, "Select an active local body and constituency.");
-    }
-    if (!localBody.constituencyId.equals(record.constituencyId)) {
+    if (
+      !Number.isInteger(record.wardNumber) ||
+      record.wardNumber < 1 ||
+      !Number.isSafeInteger(localBody.wardCount) ||
+      localBody.wardCount < 1 ||
+      record.wardNumber > localBody.wardCount
+    ) {
       throw createHttpError(
         400,
-        "The selected local body must belong to the selected constituency."
+        "Set a valid local body ward count and keep the ward number within that count."
       );
     }
+    record.district = localBody.district;
+    record.state = localBody.state;
   }
 
   if (resourceName === "categories") {
@@ -204,25 +185,62 @@ const validateActiveReferences = async (resourceName, record, session) => {
     if (!department) {
       throw createHttpError(400, "Select an active department.");
     }
+    const sharedDepartmentIds = (record.sharedDepartmentIds || []).map(String);
+    if (new Set(sharedDepartmentIds).size !== sharedDepartmentIds.length) {
+      throw createHttpError(400, "Shared departments cannot contain duplicates.");
+    }
+    if (sharedDepartmentIds.includes(String(record.departmentId))) {
+      throw createHttpError(400, "The default department cannot also be a shared department.");
+    }
+    if (sharedDepartmentIds.length) {
+      const sharedDepartments = await Department.find({
+        _id: { $in: sharedDepartmentIds },
+        isActive: true,
+      })
+        .session(session)
+        .select("_id");
+      if (sharedDepartments.length !== sharedDepartmentIds.length) {
+        throw createHttpError(400, "Select active shared departments.");
+      }
+    }
   }
 };
 
 const preventOrphaningActiveChildren = async (resource, record, session) => {
+  const dependents = [
+    ...(resource.dependentModel
+      ? [
+          {
+            model: resource.dependentModel,
+            field: resource.dependentField,
+            label: resource.dependentLabel,
+          },
+        ]
+      : []),
+    ...(resource.additionalDependents || []),
+  ];
   if (
-    !resource.dependentModel ||
+    dependents.length === 0 ||
     record.isActive ||
     !record.isModified("isActive")
   ) {
     return;
   }
-  const hasActiveChildren = await resource.dependentModel.exists({
-    [resource.dependentField]: record._id,
-    isActive: true,
-  }).session(session);
-  if (hasActiveChildren) {
+  const activeDependents = await Promise.all(
+    dependents.map(({ model, field }) =>
+      model
+        .exists({
+          [field]: record._id,
+          isActive: true,
+        })
+        .session(session)
+    )
+  );
+  const activeDependencyIndex = activeDependents.findIndex(Boolean);
+  if (activeDependencyIndex !== -1) {
     throw createHttpError(
       409,
-      `Deactivate the ${resource.dependentLabel} before deactivating this record.`
+      `Deactivate the ${dependents[activeDependencyIndex].label} before deactivating this record.`
     );
   }
 };
@@ -308,20 +326,41 @@ const getAdminMasterData = async (req, res, resourceName) => {
     const page = parsePositiveInteger(pageValue, 1, Number.MAX_SAFE_INTEGER);
     const limit = parsePositiveInteger(limitValue, 25, 100);
     const search = typeof q === "string" ? q.trim() : "";
+    let searchFilter = {};
+    if (search && resourceName === "areas") {
+      const regex = { $regex: escapeRegex(search), $options: "i" };
+      const localBodyIds = await LocalBody.distinct("_id", { name: regex });
+      const wardNumber = /^\d+$/.test(search) ? Number(search) : null;
+      searchFilter = {
+        $or: [
+          { name: regex },
+          { district: regex },
+          { pincode: regex },
+          { localBodyId: { $in: localBodyIds } },
+          ...(Number.isSafeInteger(wardNumber) ? [{ wardNumber }] : []),
+        ],
+      };
+    } else if (search) {
+      searchFilter = {
+        $or: resource.searchFields.map((field) => ({
+          [field]: { $regex: escapeRegex(search), $options: "i" },
+        })),
+      };
+    }
     const filter = {
       ...(isActive !== undefined ? { isActive: isActive === "true" } : {}),
-      ...(search
-        ? {
-            $or: resource.searchFields.map((field) => ({
-              [field]: { $regex: escapeRegex(search), $options: "i" },
-            })),
-          }
-        : {}),
+      ...searchFilter,
     };
 
-    const [data, total] = await Promise.all([
+    let [data, total] = await Promise.all([
       populateResourceQuery(
-        resource.model.find(filter).sort({ name: 1, _id: 1 }),
+        resource.model
+          .find(filter)
+          .sort(
+            resourceName === "areas"
+              ? { localBodyId: 1, wardNumber: 1, _id: 1 }
+              : { name: 1, _id: 1 }
+          ),
         resource
       )
         .skip((page - 1) * limit)
@@ -329,6 +368,38 @@ const getAdminMasterData = async (req, res, resourceName) => {
         .lean(),
       resource.model.countDocuments(filter),
     ]);
+
+    if (resourceName === "local-bodies" && data.length) {
+      const wardCounts = await Area.aggregate([
+        {
+          $match: {
+            localBodyId: { $in: data.map(({ _id }) => _id) },
+          },
+        },
+        {
+          $group: {
+            _id: "$localBodyId",
+            count: { $sum: 1 },
+            activeCount: {
+              $sum: { $cond: ["$isActive", 1, 0] },
+            },
+          },
+        },
+      ]);
+      const countByLocalBody = new Map(
+        wardCounts.map(({ _id, count, activeCount }) => [
+          String(_id),
+          { count, activeCount },
+        ])
+      );
+      data = data.map((localBody) => ({
+        ...localBody,
+        actualWardCount:
+          countByLocalBody.get(String(localBody._id))?.activeCount || 0,
+        wardRecordCount:
+          countByLocalBody.get(String(localBody._id))?.count || 0,
+      }));
+    }
 
     return res.status(200).json({
       success: true,
@@ -394,6 +465,9 @@ const createAdminMasterData = async (req, res, resourceName) => {
       record = new resource.model(payload);
       await validateActiveReferences(resourceName, record, session);
       await record.save({ session });
+      if (resourceName === "local-bodies") {
+        await syncLocalBodyWards(record, session);
+      }
       await createAuditLog({
         req,
         resource,
@@ -433,6 +507,9 @@ const updateAdminMasterData = async (req, res, resourceName) => {
       await validateActiveReferences(resourceName, record, session);
       await preventOrphaningActiveChildren(resource, record, session);
       await record.save({ session });
+      if (resourceName === "local-bodies") {
+        await syncLocalBodyWards(record, session);
+      }
       const deactivated = oldData.isActive === true && record.isActive === false;
       await createAuditLog({
         req,

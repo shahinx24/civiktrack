@@ -1,5 +1,7 @@
 const OfficialRequest = require("../models/OfficialRequest");
 const User = require("../models/User");
+const AuditLog = require("../models/AuditLog");
+const LocalBody = require("../models/LocalBody");
 
 const populateOfficialRequest = (query) =>
   query
@@ -10,7 +12,7 @@ const populateOfficialRequest = (query) =>
     .populate("requestedAreaIds", "name")
     .populate("requestedCategoryIds", "name");
 
-const findAdminReviewableRequest = async (requestId, res) => {
+const findAdminReviewableRequest = async (requestId, res, req) => {
   const request = await OfficialRequest.findById(requestId);
 
   if (!request) {
@@ -29,10 +31,12 @@ const findAdminReviewableRequest = async (requestId, res) => {
     return null;
   }
 
-  // Admin handles authorized official approvals and rejections
+  // Admin only approves initial MLA registrations.
   if (
+    !req.user ||
+    req.user.role !== "admin" ||
     request.requestedRole !== "authorized_official" ||
-    !["registration", "role_change"].includes(request.requestType)
+    request.requestType !== "registration"
   ) {
     res.status(403).json({
       success: false,
@@ -137,8 +141,15 @@ const getOfficialRequestById = async (req, res) => {
 // APPROVE OFFICIAL REQUEST
 const approveOfficialRequest = async (req, res) => {
   try {
-    const request = await findAdminReviewableRequest(req.params.id, res);
+    if (!req.user || req.user.role !== "admin") {
+      return res.status(403).json({ success: false, message: "Only a platform admin can approve MLA registrations." });
+    }
+    const request = await findAdminReviewableRequest(req.params.id, res, req);
     if (!request) return;
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+    if (reason.length > 500) {
+      return res.status(400).json({ success: false, message: "Review reason cannot exceed 500 characters." });
+    }
 
     const user = await User.findById(request.userId);
 
@@ -149,10 +160,16 @@ const approveOfficialRequest = async (req, res) => {
       });
     }
 
+    const localBody = await LocalBody.findOne({ _id: request.localBodyId, isActive: true });
+    if (!localBody) {
+      return res.status(400).json({ success: false, message: "The MLA registration must have a valid active Local Body." });
+    }
+
     // Update user account
     user.role = "authorized_official";
     user.accountStatus = "active";
     user.managedBy = req.user._id;
+    user.localBodyId = localBody._id;
 
     user.officialDetails = {
       designation: request.designation,
@@ -171,6 +188,15 @@ const approveOfficialRequest = async (req, res) => {
     request.reviewReason = undefined;
 
     await request.save();
+    await AuditLog.create({
+      performedBy: req.user._id,
+      performedByModel: "Admin",
+      action: "official_request_approved",
+      targetId: request._id,
+      targetModel: "OfficialRequest",
+      description: "Platform admin approved an authorized official registration request.",
+      newData: { status: request.status, reviewedBy: req.user._id, reviewReason: null },
+    });
 
     return res.status(200).json({
       success: true,
@@ -190,32 +216,44 @@ const approveOfficialRequest = async (req, res) => {
 // REJECT OFFICIAL REQUEST
 const rejectOfficialRequest = async (req, res) => {
   try {
-    const { reason } = req.body;
+    if (!req.user || req.user.role !== "admin") {
+      return res.status(403).json({ success: false, message: "Only a platform admin can reject MLA registrations." });
+    }
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
 
-    if (!reason || !reason.trim()) {
+    if (!reason) {
       return res.status(400).json({
         success: false,
         message: "A rejection reason is required.",
       });
     }
 
-    if (reason.trim().length > 500) {
+    if (reason.length > 500) {
       return res.status(400).json({
         success: false,
         message: "Rejection reason cannot exceed 500 characters.",
       });
     }
 
-    const request = await findAdminReviewableRequest(req.params.id, res);
+    const request = await findAdminReviewableRequest(req.params.id, res, req);
     if (!request) return;
 
     request.status = "rejected";
     request.reviewedBy = req.user._id;
     request.reviewedByModel = "Admin";
     request.reviewedAt = new Date();
-    request.reviewReason = reason.trim();
+    request.reviewReason = reason;
 
     await request.save();
+    await AuditLog.create({
+      performedBy: req.user._id,
+      performedByModel: "Admin",
+      action: "official_request_rejected",
+      targetId: request._id,
+      targetModel: "OfficialRequest",
+      description: "Platform admin rejected an authorized official registration request.",
+      newData: { status: request.status, reviewedBy: req.user._id, reviewReason: request.reviewReason },
+    });
 
     return res.status(200).json({
       success: true,

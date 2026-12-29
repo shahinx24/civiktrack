@@ -11,6 +11,8 @@ export interface AuthUser {
   accountStatus: string;
   isEmailVerified: boolean;
   isPhoneVerified: boolean;
+  localBodyId?: string;
+  areaId?: string;
 }
 
 export interface AuthAdmin {
@@ -75,9 +77,9 @@ export interface RegisterRequest {
   password: string;
   role?: UserRole;
   designation?: string;
+  areaId?: string;
   departmentId?: string;
   jurisdictionLevel?: JurisdictionLevel;
-  constituencyId?: string;
   localBodyId?: string;
   requestedAreaIds?: string[];
   requestedCategoryIds?: string[];
@@ -96,7 +98,6 @@ export interface RegisterResponse {
 
 export interface SendVerificationRequest {
   email: string;
-  phone: string;
 }
 
 export interface SendVerificationResponse {
@@ -104,7 +105,6 @@ export interface SendVerificationResponse {
   message: string;
   data?: {
     email: string;
-    phone: string;
     expiresInSeconds: number;
     resendAfterSeconds: number;
   };
@@ -113,7 +113,6 @@ export interface SendVerificationResponse {
 
 export interface VerifyRegistrationRequest {
   email: string;
-  phone: string;
   code: string;
 }
 
@@ -357,8 +356,16 @@ export interface AdminMasterDataRecord {
   district?: string;
   state?: string;
   constituencyCode?: string;
-  type?: "Grama Panchayat" | "Municipality" | "Municipal Corporation";
+  type?:
+    | "Grama Panchayat"
+    | "Block Panchayat"
+    | "District Panchayat"
+    | "Municipality"
+    | "Municipal Corporation";
   code?: string;
+  wardCount?: number;
+  actualWardCount?: number;
+  wardRecordCount?: number;
   constituencyId?: AdminMasterDataReference | string | null;
   localBodyId?: AdminMasterDataReference | string | null;
   wardNumber?: number;
@@ -366,6 +373,7 @@ export interface AdminMasterDataRecord {
   description?: string;
   icon?: string | null;
   departmentId?: AdminMasterDataReference | string | null;
+  sharedDepartmentIds?: (AdminMasterDataReference | string)[];
   resolutionTime?: number;
   resolutionTimeUnit?: "hours" | "days";
   createdAt: string;
@@ -434,7 +442,7 @@ export interface ResidentIssue {
   reportedBy: string;
   categoryId: IssueReference | string;
   departmentId: IssueReference | string;
-  constituencyId: IssueReference | string;
+  constituencyId?: IssueReference | string | null;
   localBodyId: IssueReference | string;
   areaId: IssueReference | string;
   address: string;
@@ -484,6 +492,10 @@ export interface ResidentIssuesResponse {
 export interface ResidentIssueResponse {
   success: boolean;
   message?: string;
+  routing?: {
+    status: "assigned" | "unassigned";
+    assignedTo?: string;
+  };
   data: ResidentIssue;
 }
 
@@ -497,10 +509,10 @@ export interface CreateResidentIssueRequest {
   title: string;
   description: string;
   categoryId: string;
-  constituencyId: string;
   localBodyId: string;
   areaId: string;
   address: string;
+  departmentId?: string;
 }
 
 export interface NotificationIssueReference {
@@ -516,6 +528,8 @@ export interface NotificationItem {
   title: string;
   message: string;
   issueId?: NotificationIssueReference | string | null;
+  officialRequestId?: string | null;
+  responsibilityId?: string | null;
   isRead: boolean;
   readAt?: string | null;
   createdAt: string;

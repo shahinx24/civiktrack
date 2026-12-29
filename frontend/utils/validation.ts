@@ -1,5 +1,3 @@
-import type { JurisdictionLevel } from "@/types";
-
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^\+?[0-9]{10,15}$/;
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
@@ -53,18 +51,19 @@ interface RegistrationCommonFormInput {
 export type RegistrationFormInput =
   | (RegistrationCommonFormInput & {
       role: "resident";
+      localBodyId: string;
+      areaId: string;
     })
   | (RegistrationCommonFormInput & {
       role: "authorized_official";
       designation: string;
-      constituencyId: string;
+      localBodyId: string;
     })
   | (RegistrationCommonFormInput & {
       role: "authorized";
       designation: string;
-      constituencyId: string;
       departmentId: string;
-      jurisdictionLevel: JurisdictionLevel;
+      jurisdictionLevel: "ward" | "local_body";
       localBodyId: string;
       requestedAreaIdsInput: string;
       requestedCategoryIdsInput: string;
@@ -110,11 +109,24 @@ export function validateRegistrationFields(
     if (!input.designation.trim()) {
       errors.designation = "Designation is required for official accounts.";
     }
-    if (!input.constituencyId.trim()) {
-      errors.constituencyId = "Constituency ID is required.";
-    } else if (!isValidObjectId(input.constituencyId)) {
-      errors.constituencyId =
-        "Enter a valid 24-character MongoDB Constituency ObjectId.";
+  }
+
+  if (input.role === "authorized_official") {
+    if (!input.localBodyId.trim()) errors.localBodyId = "Select a Local Body.";
+    else if (!isValidObjectId(input.localBodyId)) errors.localBodyId = "Select a valid Local Body.";
+  }
+
+  if (input.role === "resident") {
+    if (!input.localBodyId.trim()) {
+      errors.localBodyId = "Select a Local Body.";
+    } else if (!isValidObjectId(input.localBodyId)) {
+      errors.localBodyId = "Select a valid Local Body.";
+    }
+
+    if (!input.areaId.trim()) {
+      errors.areaId = "Select a Ward / Area.";
+    } else if (!isValidObjectId(input.areaId)) {
+      errors.areaId = "Select a valid Ward / Area.";
     }
   }
 

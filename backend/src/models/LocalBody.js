@@ -31,7 +31,7 @@ const localBodySchema = new mongoose.Schema(
       maxlength: 30,
     },
 
-    // A local body may not map to a single assembly constituency
+    // Optional legacy link retained for existing authority workflows.
     constituencyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Constituency",
@@ -40,6 +40,7 @@ const localBodySchema = new mongoose.Schema(
 
     wardCount: {
       type: Number,
+      required: true,
       min: 1,
       validate: {
         validator: Number.isInteger,

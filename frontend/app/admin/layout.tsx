@@ -7,9 +7,10 @@ import {
 
 const ADMIN_NAV: DashboardNavItem[] = [
   { label: "Dashboard", href: "/admin/dashboard", icon: "▦" },
-  { label: "Manage Officials", href: "/admin/officials", icon: "🏛️" },
+  { label: "Manage Officials", href: "/admin/officials", icon: "◫" },
   { label: "Official Requests", href: "/admin/requests", icon: "✓" },
   { label: "Platform Users", href: "/admin/users", icon: "♙" },
+  { label: "Notifications", href: "/admin/notifications", icon: "♧" },
   { label: "Configuration", href: "/admin/config", icon: "⚙" },
 ];
 

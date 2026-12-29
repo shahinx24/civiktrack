@@ -2,7 +2,7 @@
   display: flex;
   min-height: 100vh;
   flex-direction: column;
-  background: linear-gradient(135deg, #eff8f7 0%, var(--ct-bg) 50%, #f5f7ff 100%);
+  background: #f5f7f6;
 }
 
 .ct-auth-main {
@@ -10,7 +10,7 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: 2.5rem 1rem;
+  padding: 2rem 1rem 3rem;
 }
 
 @media (min-width: 640px) {
@@ -21,7 +21,7 @@
 
 .ct-auth-wrapper {
   width: 100%;
-  max-width: 42rem;
+  max-width: 34rem;
 }
 
 .ct-auth-wrapper--narrow {
@@ -29,12 +29,12 @@
 }
 
 .ct-auth-head {
-  margin-bottom: 1.75rem;
-  text-align: center;
+  margin-bottom: 1.35rem;
+  text-align: left;
 }
 
 .ct-auth-head__title {
-  margin-top: 1rem;
+  margin-top: .8rem;
   font-size: 1.875rem;
   font-weight: 800;
   letter-spacing: -0.025em;
@@ -49,13 +49,15 @@
 
 .ct-auth-head__subtitle {
   margin-top: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--ct-text-secondary);
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #40534d;
 }
 
 .ct-auth-card {
+  border-radius: .75rem;
   padding: 1.5rem;
-  box-shadow: var(--ct-shadow-elevated);
+  box-shadow: 0 10px 30px rgba(25, 59, 57, .045);
 }
 
 @media (min-width: 640px) {
@@ -65,15 +67,17 @@
 }
 
 .ct-auth-card__title {
-  font-size: 1.25rem;
+  font-size: 1.375rem;
+  line-height: 1.35;
   font-weight: 700;
   color: var(--ct-navy);
 }
 
 .ct-auth-card__desc {
   margin-top: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--ct-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #4b5e57;
 }
 
 .ct-auth-card__footer {
@@ -120,15 +124,15 @@
 }
 
 .ct-role-card__title {
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--ct-navy);
 }
 
 .ct-role-card__sub {
   margin-top: 0.25rem;
-  font-size: 0.75rem;
-  line-height: 1.45;
+  font-size: 0.875rem;
+  line-height: 1.55;
   color: var(--ct-text-muted);
 }
 
@@ -142,7 +146,8 @@
   border: 1px solid var(--ct-teal-border);
   background: var(--ct-teal-light);
   padding: 0.75rem 1rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--ct-teal-dark);
 }
 
@@ -150,7 +155,8 @@
   border-radius: var(--ct-radius-md);
   background: var(--ct-surface-muted);
   padding: 0.75rem 0.875rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
   color: var(--ct-text-secondary);
 }
 
@@ -169,7 +175,8 @@
   border: 1px solid var(--ct-amber-border);
   background: var(--ct-amber-bg);
   padding: 0.5rem 0.75rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--ct-amber-text);
 }
 
@@ -186,7 +193,7 @@
 }
 
 .ct-auth-back-link {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--ct-text-muted);
   text-decoration: none;

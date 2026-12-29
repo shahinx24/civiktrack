@@ -78,7 +78,7 @@ function OfficialRequestReviewContent({
     detail &&
     detail.status === "pending" &&
     detail.requestedRole === "authorized_official" &&
-    ["registration", "role_change"].includes(detail.requestType);
+    detail.requestType === "registration";
 
   const handleApprove = async () => {
     if (!detail) return;
@@ -177,9 +177,9 @@ function OfficialRequestReviewContent({
           <dd className="ct-profile-grid__value">{detail.designation || "—"}</dd>
         </div>
         <div>
-          <dt className="ct-profile-grid__label">Constituency</dt>
+          <dt className="ct-profile-grid__label">Local Body</dt>
           <dd className="ct-profile-grid__value">
-            {getPopulatedName(detail.constituencyId)}
+            {getPopulatedName(detail.localBodyId)}
           </dd>
         </div>
         <div>
@@ -193,7 +193,7 @@ function OfficialRequestReviewContent({
           <dd className="ct-profile-grid__value">
             {detail.jurisdictionLevel
               ? formatStatusLabel(detail.jurisdictionLevel)
-              : "Constituency (MLA)"}
+              : "Local Body (MLA)"}
           </dd>
         </div>
         <div>
@@ -269,7 +269,7 @@ function OfficialRequestReviewContent({
         </div>
       )}
 
-      {detail.reviewReason && (
+      {detail.status === "rejected" && detail.reviewReason && (
         <div className="ct-alert ct-alert--error">
           <div>
             <strong className="block font-semibold">Rejection Reason</strong>

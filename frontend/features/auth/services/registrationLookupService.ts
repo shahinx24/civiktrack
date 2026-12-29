@@ -6,12 +6,6 @@ interface LookupResponse<T> {
   data: T[];
 }
 
-export interface ConstituencyOption {
-  _id: string;
-  name: string;
-  district: string;
-}
-
 export interface DepartmentOption {
   _id: string;
   name: string;
@@ -32,6 +26,8 @@ export interface AreaOption {
 export interface CategoryOption {
   _id: string;
   name: string;
+  departmentId?: DepartmentOption | string;
+  sharedDepartmentIds?: (DepartmentOption | string)[];
 }
 
 async function getLookupList<T>(
@@ -48,9 +44,25 @@ async function getLookupList<T>(
   return response.data;
 }
 
-export function getRegistrationConstituencies(signal?: AbortSignal) {
-  return getLookupList<ConstituencyOption>(
-    "/locations/constituencies",
+export function getResidentIssueDistricts(signal?: AbortSignal) {
+  return getLookupList<string>("/locations/districts", signal);
+}
+
+export function getResidentIssueLocalBodies(
+  district: string,
+  signal?: AbortSignal
+) {
+  const query = new URLSearchParams({ district });
+  return getLookupList<LocalBodyOption>(
+    `/locations/local-bodies?${query.toString()}`,
+    signal
+  );
+}
+
+export function getResidentIssueAreas(localBodyId: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ localBodyId });
+  return getLookupList<AreaOption>(
+    `/locations/areas?${query.toString()}`,
     signal
   );
 }
@@ -60,12 +72,10 @@ export function getRegistrationDepartments(signal?: AbortSignal) {
 }
 
 export function getRegistrationLocalBodies(
-  constituencyId: string,
   signal?: AbortSignal
 ) {
-  const query = new URLSearchParams({ constituencyId });
   return getLookupList<LocalBodyOption>(
-    `/locations/local-bodies?${query.toString()}`,
+    "/locations/local-bodies",
     signal
   );
 }
@@ -75,10 +85,7 @@ export function getRegistrationAreas(
   signal?: AbortSignal
 ) {
   const query = new URLSearchParams({ localBodyId });
-  return getLookupList<AreaOption>(
-    `/locations/areas?${query.toString()}`,
-    signal
-  );
+  return getLookupList<AreaOption>(`/locations/areas?${query.toString()}`, signal);
 }
 
 export function getRegistrationCategories(

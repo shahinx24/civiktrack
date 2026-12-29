@@ -19,12 +19,10 @@ import {
 import {
   getRegistrationAreas,
   getRegistrationCategories,
-  getRegistrationConstituencies,
   getRegistrationDepartments,
   getRegistrationLocalBodies,
   type AreaOption,
   type CategoryOption,
-  type ConstituencyOption,
   type DepartmentOption,
   type LocalBodyOption,
 } from "../services/registrationLookupService";
@@ -43,7 +41,7 @@ const ROLE_OPTIONS: {
     role: "resident",
     icon: "👤",
     title: "Resident",
-    summary: "Verify your email and phone before signing in to report local issues.",
+    summary: "Verify your email before signing in to report local issues.",
   },
   {
     role: "authorized",
@@ -55,7 +53,7 @@ const ROLE_OPTIONS: {
     role: "authorized_official",
     icon: "🏛️",
     title: "Authorized Official (MLA)",
-    summary: "Requires constituency assignment & Administrator approval.",
+    summary: "Requires Local Body assignment & Administrator approval.",
   },
 ];
 
@@ -91,16 +89,15 @@ export default function RegisterForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [designation, setDesignation] = useState("");
-  const [constituencyId, setConstituencyId] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [jurisdictionLevel, setJurisdictionLevel] =
-    useState<JurisdictionLevel>("ward");
+    useState<Exclude<JurisdictionLevel, "constituency">>("ward");
   const [localBodyId, setLocalBodyId] = useState("");
+  const [areaId, setAreaId] = useState("");
   const [requestedAreaIdsInput, setRequestedAreaIdsInput] = useState("");
   const [requestedCategoryIdsInput, setRequestedCategoryIdsInput] =
     useState("");
 
-  const [constituencies, setConstituencies] = useState<ConstituencyOption[]>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [localBodies, setLocalBodies] = useState<LocalBodyOption[]>([]);
   const [areas, setAreas] = useState<AreaOption[]>([]);
@@ -108,7 +105,9 @@ export default function RegisterForm() {
   const [referenceLoading, setReferenceLoading] = useState(
     initialRole !== "resident"
   );
-  const [localBodiesLoading, setLocalBodiesLoading] = useState(false);
+  const [localBodiesLoading, setLocalBodiesLoading] = useState(
+    initialRole === "resident"
+  );
   const [areasLoading, setAreasLoading] = useState(false);
   const [categoriesLoading, setCategoriesLoading] = useState(false);
   const [referenceError, setReferenceError] = useState("");
@@ -135,11 +134,9 @@ export default function RegisterForm() {
     const controller = new AbortController();
 
     Promise.all([
-      getRegistrationConstituencies(controller.signal),
       getRegistrationDepartments(controller.signal),
     ])
-      .then(([nextConstituencies, nextDepartments]) => {
-        setConstituencies(nextConstituencies);
+      .then(([nextDepartments]) => {
         setDepartments(nextDepartments);
       })
       .catch((error: unknown) => {
@@ -158,11 +155,11 @@ export default function RegisterForm() {
   }, [role, referenceAttempt]);
 
   useEffect(() => {
-    if (role !== "authorized" || !constituencyId) return;
-
     const controller = new AbortController();
 
-    getRegistrationLocalBodies(constituencyId, controller.signal)
+    getRegistrationLocalBodies(
+      controller.signal
+    )
       .then(setLocalBodies)
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -175,20 +172,24 @@ export default function RegisterForm() {
       });
 
     return () => controller.abort();
-  }, [role, constituencyId, localBodiesAttempt]);
+  }, [role, localBodiesAttempt]);
 
   useEffect(() => {
-    if (
-      role !== "authorized" ||
-      jurisdictionLevel !== "ward" ||
-      !localBodyId
-    ) {
+    const shouldLoadResidentAreas = role === "resident" && Boolean(localBodyId);
+    const shouldLoadAuthorizedAreas =
+      role === "authorized" &&
+      jurisdictionLevel === "ward" &&
+      Boolean(localBodyId);
+    if (!shouldLoadResidentAreas && !shouldLoadAuthorizedAreas) {
       return;
     }
 
     const controller = new AbortController();
 
-    getRegistrationAreas(localBodyId, controller.signal)
+    getRegistrationAreas(
+      localBodyId,
+      controller.signal
+    )
       .then(setAreas)
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -248,19 +249,23 @@ export default function RegisterForm() {
     };
     const errors =
       role === "resident"
-        ? validateRegistrationFields({ role, ...commonFields })
+        ? validateRegistrationFields({
+            role,
+            ...commonFields,
+            localBodyId,
+            areaId,
+          })
         : role === "authorized_official"
         ? validateRegistrationFields({
             role,
             ...commonFields,
             designation,
-            constituencyId,
+            localBodyId,
           })
         : validateRegistrationFields({
             role,
             ...commonFields,
             designation,
-            constituencyId,
             departmentId,
             jurisdictionLevel,
             localBodyId,
@@ -280,7 +285,15 @@ export default function RegisterForm() {
 
     if (role !== "resident") {
       payload.designation = designation.trim();
-      payload.constituencyId = constituencyId.trim();
+    }
+
+    if (role === "resident") {
+      payload.localBodyId = localBodyId.trim();
+      payload.areaId = areaId.trim();
+    }
+
+    if (role === "authorized_official") {
+      payload.localBodyId = localBodyId.trim();
     }
 
     if (role === "authorized") {
@@ -305,7 +318,6 @@ export default function RegisterForm() {
       const res = await registerUser(payload);
       savePendingVerificationContacts({
         email: payload.email,
-        phone: payload.phone,
       });
       setSuccessMessage(res.message);
       if (res.request) setRequestInfo(res.request);
@@ -334,15 +346,15 @@ export default function RegisterForm() {
                 setRole(option.role);
                 setReferenceLoading(option.role !== "resident");
                 setReferenceError("");
-                setConstituencyId("");
                 setDepartmentId("");
                 setLocalBodyId("");
+                setAreaId("");
                 setRequestedAreaIdsInput("");
                 setRequestedCategoryIdsInput("");
                 setLocalBodies([]);
                 setAreas([]);
                 setCategories([]);
-                setLocalBodiesLoading(false);
+                setLocalBodiesLoading(option.role === "resident");
                 setAreasLoading(false);
                 setCategoriesLoading(false);
                 setLocalBodiesError("");
@@ -378,8 +390,8 @@ export default function RegisterForm() {
         }`}
         description={
           role === "resident"
-            ? "Create your resident account. Email and phone verification are required before sign-in."
-            : "Submit your registration request and verify your email and phone. Access stays pending until reviewed."
+            ? "Create your resident account. Verify your email before sign-in."
+            : "Submit your registration request and verify your email. Access stays pending until reviewed."
         }
         onSubmit={handleSubmit}
         footer={
@@ -465,10 +477,102 @@ export default function RegisterForm() {
           />
         </div>
 
+        {role === "resident" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              label="Local Body"
+              htmlFor="reg-resident-localbody"
+              error={fieldErrors.localBodyId}
+              required
+            >
+              <SelectInput
+                id="reg-resident-localbody"
+                value={localBodyId}
+                disabled={localBodiesLoading}
+                onChange={(event) => {
+                  const nextLocalBodyId = event.target.value;
+                  setLocalBodyId(nextLocalBodyId);
+                  setAreaId("");
+                  setAreas([]);
+                  setAreasLoading(Boolean(nextLocalBodyId));
+                  setAreasError("");
+                  clearFieldError("localBodyId");
+                  clearFieldError("areaId");
+                }}
+              >
+                <option value="">
+                  {localBodiesLoading
+                    ? "Loading local bodies..."
+                    : localBodies.length
+                    ? "Select a local body"
+                    : "No active local bodies available"}
+                </option>
+                {localBodies.map((localBody) => (
+                  <option key={localBody._id} value={localBody._id}>
+                    {localBody.name} ({localBody.type})
+                  </option>
+                ))}
+              </SelectInput>
+              {localBodiesError && (
+                <ErrorAlert
+                  message={localBodiesError}
+                  onRetry={() => {
+                    setLocalBodiesLoading(true);
+                    setLocalBodiesError("");
+                    setLocalBodiesAttempt((attempt) => attempt + 1);
+                  }}
+                />
+              )}
+            </FormField>
+
+            <FormField
+              label="Ward / Area"
+              htmlFor="reg-resident-area"
+              error={fieldErrors.areaId}
+              required
+            >
+              <SelectInput
+                id="reg-resident-area"
+                value={areaId}
+                disabled={!localBodyId || areasLoading}
+                onChange={(event) => {
+                  setAreaId(event.target.value);
+                  clearFieldError("areaId");
+                }}
+              >
+                <option value="">
+                  {areasLoading
+                    ? "Loading wards / areas..."
+                    : !localBodyId
+                    ? "Select a local body first"
+                    : areas.length
+                    ? "Select a ward / area"
+                    : "No active wards / areas available"}
+                </option>
+                {areas.map((area) => (
+                  <option key={area._id} value={area._id}>
+                    Ward {area.wardNumber} — {area.name}
+                  </option>
+                ))}
+              </SelectInput>
+              {areasError && (
+                <ErrorAlert
+                  message={areasError}
+                  onRetry={() => {
+                    setAreasLoading(true);
+                    setAreasError("");
+                    setAreasAttempt((attempt) => attempt + 1);
+                  }}
+                />
+              )}
+            </FormField>
+          </div>
+        )}
+
         {role !== "resident" && (
           <div className="ct-auth-official-box">
             <div className="ct-auth-official-hint">
-              Select your constituency and, for personnel, a department and
+              Select a Local Body and, for personnel, a department and
               jurisdiction. Requests are reviewed before access is activated.
             </div>
 
@@ -500,55 +604,21 @@ export default function RegisterForm() {
                 error={fieldErrors.designation}
                 required
               />
-
-              <FormField
-                label="Constituency"
-                htmlFor="reg-constituency"
-                error={fieldErrors.constituencyId}
-                required
-              >
-                <SelectInput
-                  id="reg-constituency"
-                  value={constituencyId}
-                  disabled={referenceLoading}
-                  onChange={(e) => {
-                    const nextConstituencyId = e.target.value;
-                    setConstituencyId(nextConstituencyId);
-                    setLocalBodies([]);
-                    setLocalBodyId("");
-                    setAreas([]);
-                    setRequestedAreaIdsInput("");
-                    setLocalBodiesLoading(
-                      role === "authorized" && Boolean(nextConstituencyId)
-                    );
-                    setLocalBodiesError("");
-                    setAreasError("");
-                    clearFieldError("constituencyId");
-                    clearFieldError("localBodyId");
-                    clearFieldError("requestedAreaIds");
-                  }}
-                >
-                  <option value="">
-                    {referenceLoading
-                      ? "Loading constituencies..."
-                      : constituencies.length
-                      ? "Select a constituency"
-                      : "No active constituencies available"}
-                  </option>
-                  {constituencies.map((constituency) => (
-                    <option key={constituency._id} value={constituency._id}>
-                      {constituency.name} — {constituency.district}
-                    </option>
-                  ))}
-                </SelectInput>
-              </FormField>
+              {role === "authorized_official" && (
+                <FormField label="Local Body" htmlFor="reg-official-localbody" error={fieldErrors.localBodyId} required>
+                  <SelectInput id="reg-official-localbody" value={localBodyId} disabled={localBodiesLoading} onChange={(event) => { setLocalBodyId(event.target.value); clearFieldError("localBodyId"); }}>
+                    <option value="">{localBodiesLoading ? "Loading local bodies..." : localBodies.length ? "Select a local body" : "No active local bodies available"}</option>
+                    {localBodies.map((localBody) => <option key={localBody._id} value={localBody._id}>{localBody.name} ({localBody.type})</option>)}
+                  </SelectInput>
+                </FormField>
+              )}
             </div>
 
             {role === "authorized" && (
               <>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
-                    label="Department"
+                    label="Department / Responsible Authority"
                     htmlFor="reg-department"
                     error={fieldErrors.departmentId}
                     required
@@ -592,7 +662,7 @@ export default function RegisterForm() {
                       id="reg-jurisdiction"
                       value={jurisdictionLevel}
                       onChange={(e) => {
-                        const nextLevel = e.target.value as JurisdictionLevel;
+                        const nextLevel = e.target.value as Exclude<JurisdictionLevel, "constituency">;
                         setJurisdictionLevel(nextLevel);
                         setRequestedAreaIdsInput("");
                         setAreas([]);
@@ -606,7 +676,6 @@ export default function RegisterForm() {
                     >
                       <option value="ward">Ward Level</option>
                       <option value="local_body">Local Body Level</option>
-                      <option value="constituency">Constituency Level</option>
                     </SelectInput>
                   </FormField>
                 </div>
@@ -622,7 +691,7 @@ export default function RegisterForm() {
                     <SelectInput
                       id="reg-localbody"
                       value={localBodyId}
-                      disabled={!constituencyId || localBodiesLoading}
+                      disabled={localBodiesLoading}
                       onChange={(e) => {
                         const nextLocalBodyId = e.target.value;
                         setLocalBodyId(nextLocalBodyId);
@@ -640,8 +709,6 @@ export default function RegisterForm() {
                       <option value="">
                         {localBodiesLoading
                           ? "Loading local bodies..."
-                          : !constituencyId
-                          ? "Select a constituency first"
                           : localBodies.length
                           ? "Select a local body"
                           : "No active local bodies available"}
@@ -725,9 +792,9 @@ export default function RegisterForm() {
                 )}
 
                 <FormField
-                  label="Complaint Categories (Optional)"
+                  label="Complaint Issue Types (Optional)"
                   error={fieldErrors.requestedCategoryIds}
-                  hint="Optionally limit the request to selected categories."
+                  hint="Select the issue types this department or authority can handle. These are separate from your department choice."
                 >
                   <div className="space-y-2">
                     {categoriesLoading ? (

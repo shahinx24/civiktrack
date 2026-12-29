@@ -8,7 +8,7 @@ export function PublicFooter() {
         <div className="ct-public-footer__top">
           <div>
             <Link href="/" className="ct-brand ct-brand--inverse">
-              <span className="ct-brand__mark ct-brand__mark--sm">⌖</span>
+              <span className="ct-brand__mark ct-brand__mark--sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.2"/></svg></span>
               CivicTrack
             </Link>
             <p className="ct-public-footer__tagline">

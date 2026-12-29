@@ -1,13 +1,17 @@
 .ct-card {
-  border-radius: var(--ct-radius-lg);
+  border-radius: 0.7rem;
   border: 1px solid var(--ct-border);
   background: var(--ct-surface);
-  box-shadow: var(--ct-shadow-card);
+  box-shadow: none;
 }
 
 .ct-stat-card {
-  padding: 1.25rem;
+  padding: 1.1rem 1.15rem;
+  border-radius: 0.65rem;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
 }
+
+.ct-stat-card:hover { border-color: #cbdad4; background: #fcfdfc; }
 
 .ct-stat-card__top {
   display: flex;
@@ -17,7 +21,7 @@
 }
 
 .ct-stat-card__label {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--ct-text-muted);
@@ -60,14 +64,15 @@
 
 .ct-stat-card__value {
   margin-top: 0.75rem;
-  font-size: 1.875rem;
-  font-weight: 700;
+  font-size: 1.75rem;
+  font-weight: 680;
   letter-spacing: -0.025em;
   color: var(--ct-navy);
 }
 
 .ct-stat-card__sub {
   margin-top: 0.25rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--ct-text-muted);
 }

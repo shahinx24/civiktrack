@@ -3,12 +3,14 @@ const mongoose = require("mongoose");
 const Area = require("../models/Area");
 const AuditLog = require("../models/AuditLog");
 const Category = require("../models/Category");
-const Constituency = require("../models/Constituency");
 const Department = require("../models/Department");
 const Issue = require("../models/Issue");
+const IssueAssignment = require("../models/IssueAssignment");
 const IssueUpdate = require("../models/IssueUpdate");
 const LocalBody = require("../models/LocalBody");
 const Notification = require("../models/Notification");
+const Responsibility = require("../models/Responsibility");
+const User = require("../models/User");
 
 const ISSUE_STATUSES = [
   "submitted",
@@ -66,7 +68,7 @@ const validateIssuePayload = (body) => {
     "title",
     "description",
     "categoryId",
-    "constituencyId",
+    "departmentId",
     "localBodyId",
     "areaId",
     "address",
@@ -93,7 +95,9 @@ const validateIssuePayload = (body) => {
   }
 
   validateObjectId(body.categoryId, "category ID");
-  validateObjectId(body.constituencyId, "constituency ID");
+  if (body.departmentId !== undefined) {
+    validateObjectId(body.departmentId, "responsible department ID");
+  }
   validateObjectId(body.localBodyId, "local body ID");
   validateObjectId(body.areaId, "area ID");
 
@@ -102,49 +106,54 @@ const validateIssuePayload = (body) => {
     description,
     address,
     categoryId: body.categoryId,
-    constituencyId: body.constituencyId,
+    ...(body.departmentId ? { departmentId: body.departmentId } : {}),
     localBodyId: body.localBodyId,
     areaId: body.areaId,
   };
 };
 
 const validateIssueReferences = async (payload, session) => {
-  const [category, constituency, localBody, area] = await Promise.all([
-    Category.findOne({ _id: payload.categoryId, isActive: true })
-      .session(session)
-      .select("departmentId resolutionTime resolutionTimeUnit"),
-    Constituency.findOne({
-      _id: payload.constituencyId,
-      isActive: true,
-    })
-      .session(session)
-      .select("_id"),
-    LocalBody.findOne({
-      _id: payload.localBodyId,
-      constituencyId: payload.constituencyId,
-      isActive: true,
-    })
-      .session(session)
-      .select("_id constituencyId"),
-    Area.findOne({
-      _id: payload.areaId,
-      localBodyId: payload.localBodyId,
-      constituencyId: payload.constituencyId,
-      isActive: true,
-    })
-      .session(session)
-      .select("_id"),
-  ]);
+  // MongoDB sessions cannot execute operations in parallel. Keep each lookup
+  // sequential so only one command starts on this transaction at a time.
+  const category = await Category.findOne({
+    _id: payload.categoryId,
+    isActive: true,
+  })
+    .session(session)
+    .select("departmentId sharedDepartmentIds resolutionTime resolutionTimeUnit");
+  const localBody = await LocalBody.findOne({
+    _id: payload.localBodyId,
+    isActive: true,
+  })
+    .session(session)
+    .select("_id");
+  const area = await Area.findOne({
+    _id: payload.areaId,
+    localBodyId: payload.localBodyId,
+    isActive: true,
+  })
+    .session(session)
+    .select("_id constituencyId");
 
-  if (!category || !constituency || !localBody || !area) {
+  if (!category || !localBody || !area) {
     throw createHttpError(
       400,
-      "Select an active category, constituency, local body, and ward that belong together."
+      "Select an active category, local body, and ward that belong together."
     );
   }
 
+  const validDepartmentIds = [category.departmentId, ...(category.sharedDepartmentIds || [])];
+  const selectedDepartmentId = payload.departmentId || (
+    validDepartmentIds.length === 1 ? category.departmentId : null
+  );
+  if (!selectedDepartmentId) {
+    throw createHttpError(400, "Select the responsible authority for this category.");
+  }
+  if (!validDepartmentIds.some((id) => String(id) === String(selectedDepartmentId))) {
+    throw createHttpError(400, "Select a responsible authority configured for this category.");
+  }
   const department = await Department.findOne({
-    _id: category.departmentId,
+    _id: selectedDepartmentId,
     isActive: true,
   })
     .session(session)
@@ -156,7 +165,88 @@ const validateIssueReferences = async (payload, session) => {
     );
   }
 
-  return { category, department };
+  return { category, department, area };
+};
+
+const findResponsiblePersonnel = async (payload, submittedAt, session) => {
+  const responsibilities = await Responsibility.find({
+    departmentId: payload.departmentId,
+    status: "active",
+    effectiveFrom: { $lte: submittedAt },
+    $and: [
+      {
+        $or: [
+          { effectiveUntil: null },
+          { effectiveUntil: { $gt: submittedAt } },
+        ],
+      },
+      {
+        $or: [
+          {
+            jurisdictionLevel: "ward",
+            localBodyId: payload.localBodyId,
+            areaIds: payload.areaId,
+          },
+          {
+            jurisdictionLevel: "local_body",
+            localBodyId: payload.localBodyId,
+          },
+          ...(payload.constituencyId
+            ? [
+                {
+                  jurisdictionLevel: "constituency",
+                  constituencyId: payload.constituencyId,
+                },
+              ]
+            : []),
+        ],
+      },
+    ],
+  })
+    .select("_id responsibleUserId jurisdictionLevel categoryIds")
+    .session(session)
+    .lean();
+
+  const categoryMatches = responsibilities.filter(
+    (responsibility) =>
+      (responsibility.categoryIds || []).length === 0 ||
+      responsibility.categoryIds.some(
+        (categoryId) => String(categoryId) === String(payload.categoryId)
+      )
+  );
+  if (!categoryMatches.length) return null;
+
+  const users = await User.find({
+    _id: {
+      $in: categoryMatches.map(({ responsibleUserId }) => responsibleUserId),
+    },
+    role: "authorized",
+    accountStatus: "active",
+    isBlacklisted: { $ne: true },
+    deletedAt: null,
+  })
+    .select("_id")
+    .session(session)
+    .lean();
+  const activeUserIds = new Set(users.map(({ _id }) => String(_id)));
+  const rank = { ward: 0, local_body: 1, constituency: 2 };
+  const eligible = categoryMatches.filter((responsibility) =>
+    activeUserIds.has(String(responsibility.responsibleUserId))
+  );
+  if (!eligible.length) return null;
+
+  const mostSpecificRank = Math.min(
+    ...eligible.map(({ jurisdictionLevel }) => rank[jurisdictionLevel])
+  );
+  const mostSpecific = eligible.filter(
+    ({ jurisdictionLevel }) => rank[jurisdictionLevel] === mostSpecificRank
+  );
+  const responsibleUserIds = new Set(
+    mostSpecific.map(({ responsibleUserId }) => String(responsibleUserId))
+  );
+
+  if (responsibleUserIds.size !== 1) return null;
+  return mostSpecific[0];
 };
 
 const generateIssueNumber = (date = new Date()) =>
@@ -299,8 +389,11 @@ const createIssue = async (req, res) => {
     const payload = validateIssuePayload(req.body);
     session = await mongoose.startSession();
     let issue;
+    let assignment;
     await session.withTransaction(async () => {
-      const { category } = await validateIssueReferences(payload, session);
+      assignment = null;
+      const { category, department, area } = await validateIssueReferences(payload, session);
+      payload.departmentId = String(department._id);
       const submittedAt = new Date();
       const duration =
         category.resolutionTimeUnit === "hours"
@@ -309,14 +402,40 @@ const createIssue = async (req, res) => {
 
       issue = new Issue({
         ...payload,
+        ...(area.constituencyId ? { constituencyId: area.constituencyId } : {}),
         issueNumber: generateIssueNumber(submittedAt),
         reportedBy: req.user._id,
-        departmentId: category.departmentId,
+        departmentId: department._id,
         status: "submitted",
         submittedAt,
         dueDate: new Date(submittedAt.getTime() + duration),
       });
       await issue.save({ session });
+
+      const responsibility = await findResponsiblePersonnel(
+        {
+          ...payload,
+          ...(area.constituencyId
+            ? { constituencyId: String(area.constituencyId) }
+            : {}),
+        },
+        submittedAt,
+        session
+      );
+      if (responsibility) {
+        assignment = {
+          issueId: issue._id,
+          responsibilityId: responsibility._id,
+          assignedTo: responsibility.responsibleUserId,
+          assignedBy: req.user._id,
+          assignedByModel: "User",
+          assignmentType: "automatic",
+          status: "assigned",
+          assignedAt: submittedAt,
+          dueDate: issue.dueDate,
+        };
+        await IssueAssignment.create([assignment], { session, ordered: true });
+      }
 
       await IssueUpdate.create(
         [
@@ -330,7 +449,7 @@ const createIssue = async (req, res) => {
             isPublic: true,
           },
         ],
-        { session }
+        { session, ordered: true }
       );
 
       await Notification.create(
@@ -343,8 +462,21 @@ const createIssue = async (req, res) => {
             message: `Your complaint ${issue.issueNumber} was submitted successfully.`,
             issueId: issue._id,
           },
+          ...(assignment
+            ? [
+                {
+                  recipientId: assignment.assignedTo,
+                  recipientModel: "User",
+                  type: "issue_routed",
+                  title: "New issue assigned",
+                  message: `Complaint ${issue.issueNumber} was routed to your department responsibility.`,
+                  issueId: issue._id,
+                  responsibilityId: assignment.responsibilityId,
+                },
+              ]
+            : []),
         ],
-        { session }
+        { session, ordered: true }
       );
 
       await AuditLog.create(
@@ -366,13 +498,21 @@ const createIssue = async (req, res) => {
             userAgent: req.get("user-agent"),
           },
         ],
-        { session }
+        { session, ordered: true }
       );
     });
 
     return res.status(201).json({
       success: true,
-      message: "Complaint submitted successfully.",
+      message: assignment
+        ? "Complaint submitted and routed to the responsible person."
+        : "Complaint submitted. It remains unassigned until a responsible person is configured.",
+      routing: assignment
+        ? {
+            status: "assigned",
+            assignedTo: String(assignment.assignedTo),
+          }
+        : { status: "unassigned" },
       data: issue,
     });
   } catch (error) {

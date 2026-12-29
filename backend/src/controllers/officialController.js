@@ -1,7 +1,6 @@
 const mongoose = require("mongoose");
 const OfficialRequest = require("../models/OfficialRequest");
 const User = require("../models/User");
-const Constituency = require("../models/Constituency");
 const Department = require("../models/Department");
 const LocalBody = require("../models/LocalBody");
 const Area = require("../models/Area");
@@ -44,29 +43,23 @@ const validateObjectId = (value, label) => {
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const getMlaConstituency = async (mlaId, session) => {
-  const constituencies = await Constituency.find({
-    mla: mlaId,
-    isActive: true,
-  })
+const getMlaLocalBody = async (mlaId, session) => {
+  const mla = await User.findOne({
+    _id: mlaId,
+    role: "authorized_official",
+    accountStatus: "active",
+    localBodyId: { $ne: null },
+  }).select("localBodyId").session(session || null);
+  if (!mla?.localBodyId) {
+    throw createHttpError(403, "Your MLA account is not assigned to an active Local Body.");
+  }
+  const localBody = await LocalBody.findOne({ _id: mla.localBodyId, isActive: true })
     .select("_id name")
-    .limit(2)
     .session(session || null);
-
-  if (constituencies.length === 0) {
-    throw createHttpError(
-      403,
-      "Your MLA account is not assigned to an active constituency."
-    );
+  if (!localBody) {
+    throw createHttpError(403, "Your MLA Local Body assignment is unavailable.");
   }
-  if (constituencies.length > 1) {
-    throw createHttpError(
-      409,
-      "Your MLA account has multiple active constituency assignments."
-    );
-  }
-
-  return constituencies[0];
+  return localBody;
 };
 
 const populateRequest = (query, session) => {
@@ -75,10 +68,9 @@ const populateRequest = (query, session) => {
     .populate("departmentId", "name")
     .populate({
       path: "responsibilityId",
-      select: "departmentId jurisdictionLevel constituencyId localBodyId",
+      select: "departmentId jurisdictionLevel localBodyId",
       populate: { path: "departmentId", select: "name" },
     })
-    .populate("constituencyId", "name")
     .populate("localBodyId", "name")
     .populate("requestedAreaIds", "name wardNumber")
     .populate("requestedCategoryIds", "name");
@@ -96,29 +88,14 @@ const validateResponsibilityReferences = async (request, session) => {
     throw createHttpError(400, "The requested department is unavailable.");
   }
 
-  const constituency = await Constituency.findOne({
-    _id: request.constituencyId,
-    isActive: true,
-  }).session(session || null);
-  if (!constituency) {
-    throw createHttpError(400, "The requested constituency is unavailable.");
+  if (!mongoose.Types.ObjectId.isValid(request.localBodyId)) {
+    throw createHttpError(400, "A valid Local Body is required for this request.");
   }
-
-  if (
-    request.jurisdictionLevel === "ward" ||
-    request.jurisdictionLevel === "local_body"
-  ) {
-    const localBody = await LocalBody.findOne({
-      _id: request.localBodyId,
-      constituencyId: request.constituencyId,
-      isActive: true,
-    }).session(session || null);
-    if (!localBody) {
-      throw createHttpError(
-        400,
-        "The requested local body is not active in this constituency."
-      );
-    }
+  const localBody = await LocalBody.findOne({ _id: request.localBodyId, isActive: true })
+    .select("_id")
+    .session(session || null);
+  if (!localBody) {
+    throw createHttpError(400, "The requested Local Body is unavailable.");
   }
 
   if (request.jurisdictionLevel === "ward") {
@@ -128,7 +105,6 @@ const validateResponsibilityReferences = async (request, session) => {
     }
     const areas = await Area.find({
       _id: { $in: areaIds },
-      constituencyId: request.constituencyId,
       localBodyId: request.localBodyId,
       isActive: true,
     })
@@ -137,7 +113,7 @@ const validateResponsibilityReferences = async (request, session) => {
     if (areas.length !== areaIds.length) {
       throw createHttpError(
         400,
-        "Every requested ward must be active in the selected local body and constituency."
+        "Every requested ward must be active in the selected Local Body."
       );
     }
   }
@@ -149,8 +125,11 @@ const validateResponsibilityReferences = async (request, session) => {
   if (categoryIds.length) {
     const categories = await Category.find({
       _id: { $in: categoryIds },
-      departmentId: request.departmentId,
       isActive: true,
+      $or: [
+        { departmentId: request.departmentId },
+        { sharedDepartmentIds: request.departmentId },
+      ],
     })
       .select("_id")
       .session(session || null);
@@ -166,7 +145,6 @@ const validateResponsibilityReferences = async (request, session) => {
 const setResponsibilityDetails = (responsibility, request) => {
   responsibility.departmentId = request.departmentId;
   responsibility.jurisdictionLevel = request.jurisdictionLevel;
-  responsibility.constituencyId = request.constituencyId;
   responsibility.localBodyId = request.localBodyId || null;
   responsibility.areaIds = request.requestedAreaIds || [];
 
@@ -222,7 +200,7 @@ const writeReviewHistory = async ({
               newData: {
                 responsibleUserId: applicant._id,
                 departmentId: responsibility.departmentId,
-                constituencyId: responsibility.constituencyId,
+                localBodyId: responsibility.localBodyId,
                 jurisdictionLevel: responsibility.jurisdictionLevel,
                 status: responsibility.status,
               },
@@ -232,7 +210,7 @@ const writeReviewHistory = async ({
           ]
         : []),
     ],
-    { session }
+    { session, ordered: true }
   );
 
   await Notification.create(
@@ -245,23 +223,24 @@ const writeReviewHistory = async ({
           : "official_request_rejected",
         title: isApproved ? "Personnel request approved" : "Personnel request rejected",
         message: isApproved
-          ? "Your personnel request was approved by your constituency MLA."
+          ? "Your personnel request was approved by your Local Body MLA."
           : `Your personnel request was rejected. Reason: ${request.reviewReason}`,
         officialRequestId: request._id,
         ...(responsibility ? { responsibilityId: responsibility._id } : {}),
       },
     ],
-    { session }
+    { session, ordered: true }
   );
 };
 
 const getOfficialRequests = async (req, res) => {
   try {
-    const constituency = await getMlaConstituency(req.user._id);
+    const localBody = await getMlaLocalBody(req.user._id);
     const {
       status,
       departmentId,
       search,
+      requestId,
       page: pageValue,
       limit: limitValue,
     } = req.query;
@@ -273,6 +252,7 @@ const getOfficialRequests = async (req, res) => {
       });
     }
     if (departmentId) validateObjectId(departmentId, "department ID");
+    if (requestId) validateObjectId(requestId, "request ID");
     if (search !== undefined && String(search).trim().length > 100) {
       return res.status(400).json({
         success: false,
@@ -282,13 +262,13 @@ const getOfficialRequests = async (req, res) => {
 
     const page = parsePositiveInteger(pageValue, 1);
     const limit = parsePositiveInteger(limitValue, 10, 100);
-    const constituencyResponsibilities = await Responsibility.find({
-      constituencyId: constituency._id,
+    const localBodyResponsibilities = await Responsibility.find({
+      localBodyId: localBody._id,
     })
       .select("_id responsibleUserId departmentId")
       .lean();
     const responsibilityById = new Map(
-      constituencyResponsibilities.map((item) => [
+      localBodyResponsibilities.map((item) => [
         String(item._id),
         {
           userId: String(item.responsibleUserId),
@@ -299,11 +279,8 @@ const getOfficialRequests = async (req, res) => {
     const responsibilityCandidates = await OfficialRequest.find({
       requestedRole: "authorized",
       requestType: { $in: ["jurisdiction_change", "permission_change"] },
-      responsibilityId: {
-        $in: constituencyResponsibilities.map((item) => item._id),
-      },
+      responsibilityId: { $in: localBodyResponsibilities.map((item) => item._id) },
       ...(status ? { status } : {}),
-      $or: [{ constituencyId: null }, { constituencyId: constituency._id }],
     })
       .select("_id userId responsibilityId requestType departmentId")
       .lean();
@@ -325,7 +302,7 @@ const getOfficialRequests = async (req, res) => {
       requestedRole: "authorized",
       $or: [
         {
-          constituencyId: constituency._id,
+          localBodyId: localBody._id,
           requestType: { $in: ["registration", "role_change"] },
           ...(departmentId ? { departmentId } : {}),
         },
@@ -333,6 +310,9 @@ const getOfficialRequests = async (req, res) => {
       ],
       ...(status ? { status } : {}),
     };
+
+    const additionalFilters = [];
+    if (requestId) additionalFilters.push({ _id: requestId });
 
     const normalizedSearch = String(search || "").trim();
     if (normalizedSearch) {
@@ -343,15 +323,14 @@ const getOfficialRequests = async (req, res) => {
         .select("_id")
         .lean();
       const matchingUserIds = matchingUsers.map((user) => user._id);
-      filter.$and = [
-        {
-          $or: [
-            { userId: { $in: matchingUserIds } },
-            { designation: regex },
-          ],
-        },
-      ];
+      additionalFilters.push({
+        $or: [
+          { userId: { $in: matchingUserIds } },
+          { designation: regex },
+        ],
+      });
     }
+    if (additionalFilters.length) filter.$and = additionalFilters;
 
     const [requests, total, departmentIds] = await Promise.all([
       populateRequest(OfficialRequest.find(filter))
@@ -363,12 +342,10 @@ const getOfficialRequests = async (req, res) => {
       Promise.all([
         OfficialRequest.distinct("departmentId", {
           requestedRole: "authorized",
-          constituencyId: constituency._id,
+          localBodyId: localBody._id,
           departmentId: { $ne: null },
         }),
-        Responsibility.distinct("departmentId", {
-          constituencyId: constituency._id,
-        }),
+        Responsibility.distinct("departmentId", { localBodyId: localBody._id }),
       ]).then(([requestDepartments, responsibilityDepartments]) => [
         ...new Set([
           ...requestDepartments.map(String),
@@ -401,6 +378,12 @@ const getOfficialRequests = async (req, res) => {
 };
 
 const reviewPersonnelRequest = async (req, res, status) => {
+  if (!req.user || req.user.role !== "authorized_official") {
+    return res.status(403).json({
+      success: false,
+      message: "Only an authorized official can review personnel requests.",
+    });
+  }
   if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
     return res.status(400).json({
       success: false,
@@ -408,27 +391,27 @@ const reviewPersonnelRequest = async (req, res, status) => {
     });
   }
 
-  let reason;
+  let reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
   if (status === "rejected") {
-    if (typeof req.body?.reason !== "string" || !req.body.reason.trim()) {
+    if (!reason) {
       return res.status(400).json({
         success: false,
         message: "A rejection reason is required.",
       });
     }
-    reason = req.body.reason.trim();
-    if (reason.length > 500) {
-      return res.status(400).json({
-        success: false,
-        message: "Rejection reason cannot exceed 500 characters.",
-      });
-    }
+  }
+  if (reason.length > 500) {
+    return res.status(400).json({
+      success: false,
+      message: "Review reason cannot exceed 500 characters.",
+    });
   }
 
-  const session = await mongoose.startSession();
+  let session;
   try {
+    session = await mongoose.startSession();
     await session.withTransaction(async () => {
-      const constituency = await getMlaConstituency(req.user._id, session);
+      const localBody = await getMlaLocalBody(req.user._id, session);
       const request = await OfficialRequest.findById(req.params.id).session(session);
 
       if (!request) {
@@ -437,8 +420,11 @@ const reviewPersonnelRequest = async (req, res, status) => {
       if (request.requestedRole !== "authorized") {
         throw createHttpError(
           403,
-          "You can only review personnel requests for your constituency."
+          "You can only review Authorized Personnel requests."
         );
+      }
+      if (!["registration", "role_change", "jurisdiction_change", "permission_change"].includes(request.requestType)) {
+        throw createHttpError(403, "This request type cannot be reviewed by an MLA.");
       }
       if (request.status !== "pending") {
         throw createHttpError(409, "This request has already been reviewed.");
@@ -457,23 +443,21 @@ const reviewPersonnelRequest = async (req, res, status) => {
         responsibility = await Responsibility.findOne({
           _id: request.responsibilityId,
           responsibleUserId: applicant._id,
-          constituencyId: constituency._id,
+          localBodyId: localBody._id,
         }).session(session);
-        if (
-          !responsibility ||
-          (request.constituencyId &&
-            String(request.constituencyId) !== String(constituency._id))
-        ) {
+        if (!responsibility) {
           throw createHttpError(
             403,
-            "This request is not associated with your constituency's personnel."
+            "This request is not associated with personnel in your Local Body."
           );
         }
-      } else if (String(request.constituencyId) !== String(constituency._id)) {
-        throw createHttpError(
-          403,
-          "You can only review personnel requests for your constituency."
-        );
+      } else {
+        if (!mongoose.Types.ObjectId.isValid(request.localBodyId)) {
+          throw createHttpError(400, "The request has no valid Local Body assignment.");
+        }
+        if (String(request.localBodyId) !== String(localBody._id)) {
+          throw createHttpError(403, "You can only review requests assigned to your Local Body.");
+        }
       }
 
       if (status === "approved") {
@@ -545,8 +529,11 @@ const reviewPersonnelRequest = async (req, res, status) => {
             }
             const categories = await Category.find({
               _id: { $in: categoryIds },
-              departmentId: responsibility.departmentId,
               isActive: true,
+              $or: [
+                { departmentId: responsibility.departmentId },
+                { sharedDepartmentIds: responsibility.departmentId },
+              ],
             })
               .select("_id")
               .session(session);
@@ -583,13 +570,13 @@ const reviewPersonnelRequest = async (req, res, status) => {
 
           const existingResponsibility = await Responsibility.findOne({
             responsibleUserId: applicant._id,
-            constituencyId: constituency._id,
+            localBodyId: localBody._id,
             status: "active",
           }).session(session);
           if (existingResponsibility) {
             throw createHttpError(
               409,
-              "This person already has an active responsibility in your constituency."
+              "This person already has an active responsibility in your Local Body."
             );
           }
 
@@ -622,7 +609,7 @@ const reviewPersonnelRequest = async (req, res, status) => {
       request.reviewedBy = req.user._id;
       request.reviewedByModel = "User";
       request.reviewedAt = new Date();
-      request.reviewReason = reason;
+      request.reviewReason = status === "rejected" ? reason : undefined;
       await request.save({ session });
 
       await writeReviewHistory({
@@ -649,11 +636,19 @@ const reviewPersonnelRequest = async (req, res, status) => {
       data: updatedRequest,
     });
   } catch (error) {
-    console.error(`MLA ${status} Personnel Request Error:`, error);
+    const action = status === "approved" ? "approve" : "reject";
+    console.error(`MLA ${status} Personnel Request Error:`, {
+      name: error?.name || "Error",
+      code: error?.code,
+      codeName: error?.codeName,
+      message: error?.message || "Unknown database error",
+      stack: error?.stack,
+    });
     if (
       error.code === 20 ||
+      error.codeName === "IllegalOperation" ||
       /Transaction numbers are only allowed|does not support transactions/i.test(
-        error.message
+        error.message || ""
       )
     ) {
       return res.status(503).json({
@@ -662,19 +657,39 @@ const reviewPersonnelRequest = async (req, res, status) => {
           "This MongoDB deployment does not support transactions; no review changes were applied.",
       });
     }
+    if (!session) {
+      return res.status(503).json({
+        success: false,
+        message: "The personnel review service is temporarily unavailable.",
+      });
+    }
     const statusCode =
       error.status ||
-      (error.name === "ValidationError" || error.name === "CastError" ? 400 : 500);
+      (error.name === "ValidationError" || error.name === "CastError"
+        ? 400
+        : error.code === 11000 || error.name === "VersionError"
+          ? 409
+          : 500);
     const message =
       error.status || statusCode === 400
         ? error.message
-        : `Failed to ${status} personnel request.`;
+        : `Failed to ${action} personnel request.`;
     return res.status(statusCode).json({
       success: false,
       message,
     });
   } finally {
-    await session.endSession();
+    if (session) {
+      try {
+        await session.endSession();
+      } catch (error) {
+        console.error("MLA review session cleanup failed:", {
+          name: error?.name || "Error",
+          code: error?.code,
+          message: error?.message || "Unknown session cleanup error",
+        });
+      }
+    }
   }
 };
 
@@ -686,7 +701,7 @@ const rejectPersonnelRequest = (req, res) =>
 
 const getPersonnel = async (req, res) => {
   try {
-    const constituency = await getMlaConstituency(req.user._id);
+    const localBody = await getMlaLocalBody(req.user._id);
     const {
       departmentId,
       accountStatus,
@@ -732,7 +747,7 @@ const getPersonnel = async (req, res) => {
     const eligibleUsers = await User.find(userFilter).select("_id").lean();
     const responsibilityFilter = {
       responsibleUserId: { $in: eligibleUsers.map((user) => user._id) },
-      constituencyId: constituency._id,
+      localBodyId: localBody._id,
       status: responsibilityStatus,
       ...(departmentId ? { departmentId } : {}),
       ...(jurisdictionLevel ? { jurisdictionLevel } : {}),
@@ -752,7 +767,7 @@ const getPersonnel = async (req, res) => {
         .lean(),
       matchedUserIds.length,
       Responsibility.distinct("departmentId", {
-        constituencyId: constituency._id,
+        localBodyId: localBody._id,
         status: "active",
       }),
     ]);
@@ -763,7 +778,6 @@ const getPersonnel = async (req, res) => {
       responsibleUserId: { $in: personIds },
     })
       .populate("departmentId", "name")
-      .populate("constituencyId", "name")
       .populate("localBodyId", "name")
       .populate("areaIds", "name wardNumber")
       .populate("categoryIds", "name")
@@ -801,7 +815,7 @@ const getPersonnel = async (req, res) => {
     console.error("Get MLA Personnel Error:", error);
     return res.status(error.status || 500).json({
       success: false,
-      message: error.status ? error.message : "Failed to fetch constituency personnel.",
+      message: error.status ? error.message : "Failed to fetch Local Body personnel.",
     });
   }
 };

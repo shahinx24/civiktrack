@@ -124,11 +124,11 @@ const protect = async (req, res, next) => {
         });
       }
 
-      if (!account.isEmailVerified || !account.isPhoneVerified) {
+      if (!account.isEmailVerified) {
         return res.status(403).json({
           success: false,
           code: "VERIFICATION_REQUIRED",
-          message: "Verify your email address and phone number before continuing.",
+          message: "Verify your email address before continuing.",
         });
       }
     } else {
@@ -164,6 +164,7 @@ const protect = async (req, res, next) => {
       req.user.isPhoneVerified = account.isPhoneVerified;
       req.user.isEmailVerified = account.isEmailVerified;
       req.user.profileImage = account.profileImage;
+      req.user.localBodyId = account.localBodyId || null;
     }
 
     return next();

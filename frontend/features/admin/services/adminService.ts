@@ -146,7 +146,7 @@ export function updateAdminUserBlacklist(
 
 export type AdminMasterDataPayload = Record<
   string,
-  string | number | boolean | null
+  string | number | boolean | null | string[]
 >;
 
 export interface AdminMasterDataQuery {

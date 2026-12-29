@@ -87,6 +87,28 @@ test("profile fetch returns safe authenticated account fields", async () => {
   assert.equal("passwordHash" in response.payload.data, false);
 });
 
+test("profile fetch returns saved resident location references", async () => {
+  const response = createResponse();
+  await getMyProfile(
+    {
+      user: {
+        _id: "507f1f77bcf86cd799439011",
+        name: "Resident",
+        email: "resident@example.com",
+        role: "resident",
+        accountType: "user",
+        localBodyId: "507f1f77bcf86cd799439012",
+        areaId: "507f1f77bcf86cd799439013",
+      },
+    },
+    response
+  );
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.payload.data.localBodyId, "507f1f77bcf86cd799439012");
+  assert.equal(response.payload.data.areaId, "507f1f77bcf86cd799439013");
+});
+
 test("profile updates are disabled for name, email, and phone", async () => {
   const user = {
     _id: "507f1f77bcf86cd799439011",

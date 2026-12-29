@@ -33,6 +33,15 @@ const categorySchema = new mongoose.Schema(
       required: true,
     },
 
+    // Additional authorities that can handle this issue type in their
+    // configured jurisdictions. departmentId remains the default authority.
+    sharedDepartmentIds: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Department",
+      },
+    ],
+
     // Maximum time allowed to resolve the complaint
     resolutionTime: {
       type: Number,

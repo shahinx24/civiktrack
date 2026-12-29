@@ -15,9 +15,11 @@ const adminOfficialRoutes = require("./src/routes/adminOfficialRoutes");
 const adminUserRoutes = require("./src/routes/adminUserRoutes");
 const adminMasterDataRoutes = require("./src/routes/adminMasterDataRoutes");
 const officialRoutes = require("./src/routes/officialRoutes");
+const authorizedRoutes = require("./src/routes/authorizedRoutes");
 const masterDataRoutes = require("./src/routes/masterDataRoutes");
 const issueRoutes = require("./src/routes/issueRoutes");
 const notificationRoutes = require("./src/routes/notificationRoutes");
+const publicRoutes = require("./src/routes/publicRoutes");
 
 const app = express();
 
@@ -55,10 +57,12 @@ app.use("/api/admin", adminMasterDataRoutes);
 
 // MLA OFFICIAL ROUTES
 app.use("/api/official", officialRoutes);
+app.use("/api/authorized", authorizedRoutes);
 
 // RESIDENT ISSUE AND NOTIFICATION ROUTES
 app.use("/api/issues", issueRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/public", publicRoutes);
 
 // PUBLIC READ-ONLY MASTER DATA
 app.use("/api", masterDataRoutes);

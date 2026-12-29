@@ -5,9 +5,9 @@
 }
 
 .ct-field__label {
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: 600;
-  color: #334155;
+  color: #263b36;
 }
 
 .ct-field__req {
@@ -16,12 +16,13 @@
 }
 
 .ct-field__hint {
-  font-size: 0.75rem;
-  color: var(--ct-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #4d5f59;
 }
 
 .ct-field__error {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 500;
   color: #dc2626;
 }
@@ -30,11 +31,13 @@
 .ct-select,
 .ct-textarea {
   width: 100%;
-  border-radius: var(--ct-radius-md);
+  border-radius: 0.5rem;
   border: 1px solid var(--ct-border-strong);
   background: var(--ct-surface);
-  padding: 0.625rem 0.875rem;
-  font-size: 0.875rem;
+  min-height: 2.75rem;
+  padding: 0.65rem 0.8rem;
+  font-size: 1rem;
+  line-height: 1.5;
   color: var(--ct-text);
   outline: none;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
@@ -42,14 +45,14 @@
 
 .ct-input::placeholder,
 .ct-textarea::placeholder {
-  color: #94a3b8;
+  color: #65746f;
 }
 
 .ct-input:focus,
 .ct-select:focus,
 .ct-textarea:focus {
   border-color: var(--ct-teal);
-  box-shadow: 0 0 0 3px rgba(22, 140, 131, 0.15);
+  box-shadow: 0 0 0 3px rgba(22, 123, 114, 0.12);
 }
 
 .ct-input:disabled,
@@ -83,7 +86,8 @@
   border-radius: var(--ct-radius-sm);
   background: transparent;
   padding: 0.25rem 0.5rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  min-height: 2.25rem;
   font-weight: 600;
   color: var(--ct-text-muted);
   transition: background-color 0.16s ease, color 0.16s ease;

@@ -46,11 +46,11 @@ const issueSchema = new mongoose.Schema(
       required: true,
     },
 
-    // Complaint location
+    // Optional legacy constituency reference; reporting uses local body and ward.
     constituencyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Constituency",
-      required: true,
+      default: null,
     },
 
     localBodyId: {

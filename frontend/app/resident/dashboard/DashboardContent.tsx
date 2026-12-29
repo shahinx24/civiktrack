@@ -5,7 +5,7 @@ import "@/styles/components/button.css";
 import { useCallback } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/common/PageHeader";
-import { Badge, formatStatusLabel, statusBadgeVariant } from "@/components/ui/Badge";
+import { Badge, statusBadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, StatCard } from "@/components/ui/Card";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
@@ -18,7 +18,7 @@ import { getMyIssues } from "@/features/resident/services/residentService";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import type { ResidentIssue } from "@/types";
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { formatDate, getPopulatedName } from "@/utils/formatters";
+import { formatDate, formatResidentStatusLabel, getPopulatedName } from "@/utils/formatters";
 
 export default function ResidentDashboardContent() {
   const { account } = useAuth();
@@ -34,8 +34,7 @@ export default function ResidentDashboardContent() {
       header: "Complaint",
       render: (issue) => (
         <>
-          <p className="ct-table__primary">{issue.issueNumber}</p>
-          <p>{issue.title}</p>
+          <p className="ct-table__primary">{issue.title}</p>
         </>
       ),
     },
@@ -49,7 +48,7 @@ export default function ResidentDashboardContent() {
       header: "Status",
       render: (issue) => (
         <Badge variant={statusBadgeVariant(issue.status)}>
-          {formatStatusLabel(issue.status)}
+          {formatResidentStatusLabel(issue.status)}
         </Badge>
       ),
     },
@@ -130,7 +129,7 @@ export default function ResidentDashboardContent() {
             <section className="min-w-0">
               {data?.data.length ? (
                 <DataTable
-                  title="Recent complaints"
+                  title="Recent reports"
                   subtitle={`Showing the latest ${data.data.length} of ${data.total}.`}
                   columns={columns}
                   rows={data.data}

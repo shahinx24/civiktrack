@@ -87,9 +87,9 @@ export default function AdminOfficialRequestsPage() {
       render: (item) => item.designation || "—",
     },
     {
-      key: "constituency",
-      header: "Constituency",
-      render: (item) => getPopulatedName(item.constituencyId),
+      key: "localBody",
+      header: "Local Body",
+      render: (item) => getPopulatedName(item.localBodyId),
     },
     {
       key: "createdAt",

@@ -134,7 +134,7 @@ export function getAuthSession(): AuthSession | null {
         role: payload.role,
         accountStatus: "active",
         isEmailVerified: true,
-        isPhoneVerified: true,
+        isPhoneVerified: false,
       };
     } else {
       clearAuthSession();

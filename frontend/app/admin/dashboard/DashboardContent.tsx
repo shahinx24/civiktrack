@@ -144,7 +144,7 @@ export default function AdminDashboardContent() {
                           <p className="mt-0.5 text-xs text-slate-500">
                             {formatStatusLabel(reqItem.requestedRole)} ·{" "}
                             {reqItem.designation || "No designation"} ·{" "}
-                            {getPopulatedName(reqItem.constituencyId)}
+                            {getPopulatedName(reqItem.localBodyId)}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -222,7 +222,7 @@ export default function AdminDashboardContent() {
                 </div>
               )}
 
-              <p className="mt-4 text-[11px] text-slate-500">
+              <p className="mt-4 text-sm text-slate-600">
                 Per CivicTrack governance rules, Platform Admin monitors aggregate telemetry and does not directly handle resident complaints.
               </p>
             </Card>

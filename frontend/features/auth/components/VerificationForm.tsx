@@ -23,11 +23,12 @@ import {
   getServerPendingVerificationSnapshot,
   markPendingVerificationCodesSent,
   parsePendingVerificationContacts,
+  resendVerificationCode,
   sendVerificationCodes,
   subscribeToPendingVerification,
   verifyRegistration,
 } from "@/features/auth/services/verificationService";
-import { isValidEmail, isValidPhone } from "@/utils/validation";
+import { isValidEmail } from "@/utils/validation";
 
 const getRetryAfterSeconds = (error: unknown) => {
   if (!(error instanceof ApiError) || typeof error.data !== "object" || !error.data) {
@@ -51,7 +52,6 @@ export default function VerificationForm() {
     [pendingVerificationRaw]
   );
   const [enteredEmail, setEnteredEmail] = useState("");
-  const [enteredPhone, setEnteredPhone] = useState("");
   const [code, setCode] = useState("");
   const [codesSentAfterRequest, setCodesSentAfterRequest] = useState(false);
   const [verified, setVerified] = useState(false);
@@ -63,7 +63,6 @@ export default function VerificationForm() {
   const [message, setMessage] = useState("");
   const autoSendStarted = useRef(false);
   const email = pendingContacts?.email ?? enteredEmail;
-  const phone = pendingContacts?.phone ?? enteredPhone;
   const codesSent = Boolean(pendingContacts?.codesSent) || codesSentAfterRequest;
   const contactsReady = pendingVerificationRaw !== undefined;
   const contactsFromRegistration =
@@ -78,21 +77,20 @@ export default function VerificationForm() {
     return () => window.clearTimeout(timer);
   }, [resendSeconds]);
 
-  const sendCodes = useCallback(async () => {
+  const sendCodes = useCallback(async (resend = false) => {
     setError("");
     setMessage("");
     if (!isValidEmail(email)) {
       setError("Enter a valid email address.");
       return;
     }
-    if (!isValidPhone(phone)) {
-      setError("Enter a valid phone number.");
-      return;
-    }
 
     setLoading(true);
     try {
-      const response = await sendVerificationCodes({ email, phone });
+      const request = { email };
+      const response = resend
+        ? await resendVerificationCode(request)
+        : await sendVerificationCodes(request);
       setCodesSentAfterRequest(true);
       markPendingVerificationCodesSent();
       setCode("");
@@ -102,13 +100,13 @@ export default function VerificationForm() {
       setError(
         sendError instanceof Error
           ? sendError.message
-          : "Unable to send verification codes."
+          : "Unable to send verification code."
       );
       setResendSeconds(getRetryAfterSeconds(sendError));
     } finally {
       setLoading(false);
     }
-  }, [email, phone]);
+  }, [email]);
 
   useEffect(() => {
     if (
@@ -132,7 +130,7 @@ export default function VerificationForm() {
     setError("");
     setMessage("");
     if (!/^\d{6}$/.test(code)) {
-      setError("Enter the six-digit verification code sent to your contacts.");
+      setError("Enter the six-digit verification code sent to your email.");
       return;
     }
 
@@ -140,7 +138,6 @@ export default function VerificationForm() {
     try {
       const response = await verifyRegistration({
         email,
-        phone,
         code,
       });
 
@@ -153,9 +150,7 @@ export default function VerificationForm() {
       ) {
         saveAuthSession(currentSession.token, "user", {
           ...currentSession.account,
-          phone,
           isEmailVerified: true,
-          isPhoneVerified: true,
         });
       }
 
@@ -176,8 +171,8 @@ export default function VerificationForm() {
 
   return (
     <AuthForm
-      title="Verify your email and phone"
-      description="One six-digit code verifies both your email and phone. It expires after 10 minutes."
+      title="Verify your email"
+      description="Enter the six-digit code sent to your email. It expires after 10 minutes."
       onSubmit={handleSubmit}
       footer={
         <p className="text-center text-sm text-slate-500">
@@ -201,32 +196,19 @@ export default function VerificationForm() {
 
       {contactsReady && contactsFromRegistration ? (
         <p className="ct-auth-note">
-          Using the email address and phone number from your registration.
+          Using the email address from your registration.
         </p>
       ) : contactsReady ? (
-        <>
-          <AuthInput
-            id="verification-email"
-            label="Email Address"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEnteredEmail(event.target.value)}
-            disabled={codesSent || verified}
-            required
-          />
-          <AuthInput
-            id="verification-phone"
-            label="Phone Number"
-            type="tel"
-            autoComplete="tel"
-            placeholder="+919876543210"
-            value={phone}
-            onChange={(event) => setEnteredPhone(event.target.value)}
-            disabled={codesSent || verified}
-            required
-          />
-        </>
+        <AuthInput
+          id="verification-email"
+          label="Email Address"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEnteredEmail(event.target.value)}
+          disabled={codesSent || verified}
+          required
+        />
       ) : (
         <p className="text-sm text-slate-500">Loading registration details...</p>
       )}
@@ -236,7 +218,7 @@ export default function VerificationForm() {
           <AuthInput
             id="verification-code"
             label="One-time verification code"
-            hint="Enter the same six-digit code sent to your email and phone."
+            hint="Enter the six-digit code sent to your email."
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
@@ -252,7 +234,7 @@ export default function VerificationForm() {
               variant="soft"
               fullWidth
               disabled={loading || resendSeconds > 0}
-              onClick={() => void sendCodes()}
+              onClick={() => void sendCodes(true)}
             >
               {resendSeconds > 0
                 ? `Resend code in ${resendSeconds}s`
@@ -280,7 +262,7 @@ export default function VerificationForm() {
           href="/auth/login"
           className="ct-btn ct-btn--primary ct-btn--md ct-btn--full"
         >
-          Continue to Sign In
+          Continue to Login
         </Link>
       )}
     </AuthForm>

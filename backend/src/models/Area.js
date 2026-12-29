@@ -24,11 +24,11 @@ const areaSchema = new mongoose.Schema(
       required: true,
     },
 
-    // Constituency containing this ward
+    // Kept optional for existing official-jurisdiction records.
     constituencyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Constituency",
-      required: true,
+      default: undefined,
     },
 
     // District information
@@ -72,7 +72,7 @@ areaSchema.index(
   { unique: true }
 );
 
-// Find active wards within a constituency
+// Support legacy authority lookups that still use constituency mappings
 areaSchema.index({
   constituencyId: 1,
   isActive: 1,

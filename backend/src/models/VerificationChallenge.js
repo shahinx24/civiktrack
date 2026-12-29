@@ -8,16 +8,7 @@ const verificationChallengeSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
-    phone: {
-      type: String,
-      required: true,
-    },
     emailOtpHash: {
-      type: String,
-      required: true,
-      select: false,
-    },
-    phoneOtpHash: {
       type: String,
       required: true,
       select: false,

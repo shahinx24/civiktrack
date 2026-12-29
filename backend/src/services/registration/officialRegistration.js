@@ -12,7 +12,7 @@ const registerOfficial = async ({
   phone,
   password,
   designation,
-  constituencyId,
+  localBodyId,
   documents,
 }) => {
   const { normalizedName, normalizedEmail, normalizedPhone } =
@@ -42,7 +42,7 @@ const registerOfficial = async ({
       requestType: "registration",
       requestedRole: "authorized_official",
       designation: designation.trim(),
-      constituencyId,
+      localBodyId,
       documents,
       status: "pending",
     });

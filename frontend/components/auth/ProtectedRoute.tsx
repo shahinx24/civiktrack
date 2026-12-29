@@ -33,16 +33,21 @@ export function ProtectedRoute({
     }
   }, [ready, isAuthenticated, role, allowedRoles, router]);
 
-  if (!ready || !isAuthenticated || !role || !allowedRoles.includes(role)) {
-    return (
-      <div className="ct-dash-guard-screen">
-        <div className="ct-dash-guard-box">
-          <div className="ct-spinner ct-spinner--lg" aria-hidden="true" />
-          <p>Verifying your session...</p>
-        </div>
-      </div>
-    );
-  }
+  const canAccess = ready && isAuthenticated && role && allowedRoles.includes(role);
 
-  return <>{children}</>;
+  return (
+    <>
+      {!canAccess && (
+        <div className="ct-dash-guard-screen">
+          <div className="ct-dash-guard-box">
+            <div className="ct-spinner ct-spinner--lg" aria-hidden="true" />
+            <p>Verifying your session...</p>
+          </div>
+        </div>
+      )}
+      <div hidden={!canAccess} aria-hidden={!canAccess}>
+        {children}
+      </div>
+    </>
+  );
 }

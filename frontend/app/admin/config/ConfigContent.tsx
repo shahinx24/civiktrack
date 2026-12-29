@@ -29,7 +29,6 @@ import type {
   AdminAuditLogsResponse,
   AdminMasterDataListResponse,
   AdminMasterDataRecord,
-  AdminMasterDataReference,
   AdminMasterDataResource,
 } from "@/types";
 import { formatDate, getPopulatedName } from "@/utils/formatters";
@@ -40,7 +39,7 @@ type ConfigFieldName = keyof AdminMasterDataRecord;
 interface ConfigField {
   name: ConfigFieldName;
   label: string;
-  type?: "text" | "number" | "textarea" | "select" | "hidden";
+  type?: "text" | "number" | "textarea" | "select" | "multiselect" | "hidden";
   required?: boolean;
   options?: { value: string; label: string }[];
 }
@@ -50,7 +49,6 @@ type ConfigPageData =
   | { kind: "audit"; response: AdminAuditLogsResponse };
 
 const TABS: { id: ConfigTab; label: string }[] = [
-  { id: "constituencies", label: "Constituencies" },
   { id: "local-bodies", label: "Local Bodies" },
   { id: "areas", label: "Wards / Areas" },
   { id: "departments", label: "Departments" },
@@ -81,12 +79,14 @@ const FIELDS: Record<AdminMasterDataResource, ConfigField[]> = {
       type: "select",
       options: [
         { value: "Grama Panchayat", label: "Grama Panchayat" },
+        { value: "Block Panchayat", label: "Block Panchayat" },
+        { value: "District Panchayat", label: "District Panchayat" },
         { value: "Municipality", label: "Municipality" },
         { value: "Municipal Corporation", label: "Municipal Corporation" },
       ],
     },
-    { name: "code", label: "Local body code" },
-    { name: "constituencyId", label: "Constituency", type: "select" },
+    { name: "code", label: "Local body code", required: false },
+    { name: "wardCount", label: "Ward count", type: "number" },
     { name: "district", label: "District" },
     { name: "state", label: "State" },
   ],
@@ -94,7 +94,6 @@ const FIELDS: Record<AdminMasterDataResource, ConfigField[]> = {
     { name: "name", label: "Ward / area name" },
     { name: "wardNumber", label: "Ward number", type: "number" },
     { name: "localBodyId", label: "Local body", type: "select" },
-    { name: "constituencyId", label: "Constituency", type: "hidden" },
     { name: "district", label: "District" },
     { name: "state", label: "State" },
     { name: "pincode", label: "PIN code", required: false },
@@ -105,8 +104,9 @@ const FIELDS: Record<AdminMasterDataResource, ConfigField[]> = {
     { name: "description", label: "Description", type: "textarea", required: false },
   ],
   categories: [
-    { name: "name", label: "Category name" },
-    { name: "departmentId", label: "Responsible department", type: "select" },
+    { name: "name", label: "Issue type / category name" },
+    { name: "departmentId", label: "Default responsible authority", type: "select" },
+    { name: "sharedDepartmentIds", label: "Additional responsible authorities", type: "multiselect", required: false },
     { name: "resolutionTime", label: "Resolution time", type: "number" },
     {
       name: "resolutionTimeUnit",
@@ -122,16 +122,15 @@ const FIELDS: Record<AdminMasterDataResource, ConfigField[]> = {
   ],
 };
 
-const getReferenceId = (
-  value: AdminMasterDataReference | string | null | undefined
-) => (typeof value === "string" ? value : value?._id ?? "");
-
-const getInputValue = (value: unknown) => {
+const getInputValue = (value: unknown): string => {
   if (typeof value === "string" || typeof value === "number") {
     return String(value);
   }
   if (value && typeof value === "object" && "_id" in value) {
     return String(value._id);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => getInputValue(item)).filter(Boolean).join(",");
   }
   return "";
 };
@@ -148,7 +147,7 @@ const fetchAllMasterData = async (resource: AdminMasterDataResource) => {
 };
 
 export default function AdminConfigPage() {
-  const [activeTab, setActiveTab] = useState<ConfigTab>("constituencies");
+  const [activeTab, setActiveTab] = useState<ConfigTab>("local-bodies");
   const [statusFilter, setStatusFilter] = useState<"" | "true" | "false">("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -194,12 +193,11 @@ export default function AdminConfigPage() {
   } = useAsyncData(fetchPage, "Failed to load platform configuration.");
 
   const fetchReferences = useCallback(async () => {
-    const [constituencies, localBodies, departments] = await Promise.all([
-      fetchAllMasterData("constituencies"),
+    const [localBodies, departments] = await Promise.all([
       fetchAllMasterData("local-bodies"),
       fetchAllMasterData("departments"),
     ]);
-    return { constituencies, localBodies, departments };
+    return { localBodies, departments };
   }, []);
   const {
     data: references,
@@ -243,9 +241,6 @@ export default function AdminConfigPage() {
     FIELDS[resource].forEach((field) => {
       values[field.name] = getInputValue(record[field.name]);
     });
-    if (resource === "areas") {
-      values.constituencyId = getReferenceId(record.constituencyId);
-    }
     setEditingRecord(record);
     setFormValues(values);
     setFormError("");
@@ -263,20 +258,18 @@ export default function AdminConfigPage() {
     if (!resource) return;
     setFormValues((current) => {
       const next = { ...current, [name]: value };
-      if (resource === "local-bodies" && name === "constituencyId") {
-        const constituency = references?.constituencies.find(
-          (item) => item._id === value
-        );
-        next.district = constituency?.district ?? "";
-        next.state = constituency?.state ?? "";
-      }
       if (resource === "areas" && name === "localBodyId") {
         const localBody = references?.localBodies.find(
           (item) => item._id === value
         );
-        next.constituencyId = getReferenceId(localBody?.constituencyId);
         next.district = localBody?.district ?? "";
         next.state = localBody?.state ?? "";
+      }
+      if (resource === "categories" && name === "departmentId") {
+        next.sharedDepartmentIds = (current.sharedDepartmentIds ?? "")
+          .split(",")
+          .filter((id) => id && id !== value)
+          .join(",");
       }
       return next;
     });
@@ -284,14 +277,6 @@ export default function AdminConfigPage() {
 
   const getFieldOptions = (field: ConfigField) => {
     if (field.options) return field.options;
-    if (resource === "local-bodies" && field.name === "constituencyId") {
-      return (references?.constituencies ?? [])
-        .filter((item) => item.isActive || item._id === formValues.constituencyId)
-        .map((item) => ({
-          value: item._id,
-          label: `${item.name}${item.isActive ? "" : " (inactive)"}`,
-        }));
-    }
     if (resource === "areas" && field.name === "localBodyId") {
       return (references?.localBodies ?? [])
         .filter((item) => item.isActive || item._id === formValues.localBodyId)
@@ -300,9 +285,9 @@ export default function AdminConfigPage() {
           label: `${item.name}${item.isActive ? "" : " (inactive)"}`,
         }));
     }
-    if (resource === "categories" && field.name === "departmentId") {
+    if (resource === "categories" && (field.name === "departmentId" || field.name === "sharedDepartmentIds")) {
       return (references?.departments ?? [])
-        .filter((item) => item.isActive || item._id === formValues.departmentId)
+        .filter((item) => item.isActive || item._id === formValues.departmentId || (formValues.sharedDepartmentIds ?? "").split(",").includes(item._id))
         .map((item) => ({
           value: item._id,
           label: `${item.name}${item.isActive ? "" : " (inactive)"}`,
@@ -319,9 +304,22 @@ export default function AdminConfigPage() {
     FIELDS[resource].forEach((field) => {
       if (field.type === "hidden") return;
       const value = formValues[field.name]?.trim() ?? "";
-      if (field.name === "wardNumber" || field.name === "resolutionTime") {
+      if (field.type === "multiselect") {
+        payload[field.name] = value.split(",").map((id) => id.trim()).filter(Boolean);
+        return;
+      }
+      if (
+        field.name === "wardNumber" ||
+        field.name === "wardCount" ||
+        field.name === "resolutionTime"
+      ) {
         const numericValue = Number(value);
-        if (!Number.isFinite(numericValue) || numericValue < 1) {
+        if (
+          !Number.isFinite(numericValue) ||
+          numericValue < 1 ||
+          ((field.name === "wardNumber" || field.name === "wardCount") &&
+            !Number.isInteger(numericValue))
+        ) {
           validationMessage = `${field.label} must be a positive number.`;
           return;
         }
@@ -338,10 +336,6 @@ export default function AdminConfigPage() {
       setFormError(validationMessage);
       return;
     }
-    if (resource === "areas") {
-      payload.constituencyId = formValues.constituencyId ?? "";
-    }
-
     setMutatingId(editingRecord?._id ?? "new");
     setFormError("");
     setActionError("");
@@ -404,15 +398,23 @@ export default function AdminConfigPage() {
     {
       key: "code",
       header: "Code / Ward",
-      render: (record) =>
-        record.constituencyCode ?? record.code ?? record.wardNumber ?? "—",
+      render: (record) => {
+        if (resource === "local-bodies") {
+          const serialNumber = record.wardCount;
+          if (serialNumber == null) return "—";
+          return `${serialNumber} ${serialNumber === 1 ? "Ward" : "Wards"}`;
+        }
+        return record.wardNumber
+          ? `Ward ${record.wardNumber}`
+          : record.constituencyCode ?? record.code ?? "—";
+      },
     },
     {
       key: "parent",
       header: "Parent",
       render: (record) => {
         if (resource === "local-bodies") {
-          return getPopulatedName(record.constituencyId);
+          return "—";
         }
         if (resource === "areas") {
           return getPopulatedName(record.localBodyId);
@@ -427,7 +429,10 @@ export default function AdminConfigPage() {
       key: "location",
       header: "Location / details",
       render: (record) => {
-        if (resource === "constituencies" || resource === "local-bodies") {
+        if (resource === "local-bodies") {
+          return [record.district, record.state].filter(Boolean).join(", ") || "—";
+        }
+        if (resource === "constituencies") {
           return [record.district, record.state].filter(Boolean).join(", ") || "—";
         }
         if (resource === "areas") {
@@ -494,11 +499,6 @@ export default function AdminConfigPage() {
       key: "description",
       header: "Description",
       render: (log) => log.description,
-    },
-    {
-      key: "actor",
-      header: "Performed by",
-      render: (log) => getPopulatedName(log.performedBy),
     },
     {
       key: "date",
@@ -641,7 +641,7 @@ export default function AdminConfigPage() {
               if (field.type === "hidden") return null;
               const value = formValues[field.name] ?? "";
               const readOnly =
-                (resource === "local-bodies" || resource === "areas") &&
+                resource === "areas" &&
                 (field.name === "district" || field.name === "state");
               const inputId = `configuration-${String(field.name)}`;
               return (
@@ -660,6 +660,28 @@ export default function AdminConfigPage() {
                         setFieldValue(field.name, event.target.value)
                       }
                     />
+                  ) : field.type === "multiselect" ? (
+                    <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+                      {getFieldOptions(field).map((option) => {
+                        const selected = value.split(",").includes(option.value);
+                        return (
+                          <label key={option.value} className="flex items-center gap-2 text-sm text-slate-700">
+                            <input
+                              type="checkbox"
+                              checked={selected}
+                              disabled={option.value === formValues.departmentId}
+                              onChange={(event) => {
+                                const ids = new Set(value.split(",").filter(Boolean));
+                                if (event.target.checked) ids.add(option.value);
+                                else ids.delete(option.value);
+                                setFieldValue(field.name, [...ids].join(","));
+                              }}
+                            />
+                            {option.label}{option.value === formValues.departmentId ? " (default)" : ""}
+                          </label>
+                        );
+                      })}
+                    </div>
                   ) : field.type === "select" ? (
                     <SelectInput
                       id={inputId}

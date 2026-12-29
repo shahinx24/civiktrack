@@ -136,12 +136,6 @@ const auditLogSchema = new mongoose.Schema(
 
 // DATABASE INDEXES
 
-// Find activities performed by a particular user
-auditLogSchema.index({
-  performedBy: 1,
-  createdAt: -1,
-});
-
 // Find activities related to a particular record
 auditLogSchema.index({
   targetId: 1,

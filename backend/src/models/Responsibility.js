@@ -24,11 +24,11 @@ const responsibilitySchema = new mongoose.Schema(
       required: true,
     },
 
-    // Constituency managed by this responsibility
+    // Optional legacy relationship retained for existing records.
     constituencyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Constituency",
-      required: true,
+      default: null,
     },
 
     // Local body managed by this responsibility
@@ -143,11 +143,11 @@ responsibilitySchema.pre("validate", function () {
   // Constituency-level responsibility
   if (
     this.jurisdictionLevel === "constituency" &&
-    (this.localBodyId || this.areaIds.length > 0)
+    this.areaIds.length > 0
   ) {
     this.invalidate(
       "jurisdictionLevel",
-      "Constituency-level responsibility cannot contain a specific local body or ward."
+      "Broad-level responsibility cannot contain individual wards."
     );
   }
 

@@ -18,6 +18,23 @@ const invalidIdResponse = (res, field) =>
     message: `A valid ${field} is required.`,
   });
 
+const getDistricts = async (req, res) => {
+  try {
+    const data = await LocalBody.distinct("district", {
+      isActive: true,
+      district: { $nin: [null, ""] },
+    });
+    data.sort((left, right) => left.localeCompare(right));
+    return respondWithData(res, data);
+  } catch (error) {
+    console.error("Get Public Districts Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch districts.",
+    });
+  }
+};
+
 const getConstituencies = async (req, res) => {
   try {
     const data = await Constituency.find({ isActive: true })
@@ -37,7 +54,13 @@ const getConstituencies = async (req, res) => {
 
 const getDepartments = async (req, res) => {
   try {
-    const data = await Department.find({ isActive: true })
+    // Road Department is a legacy duplicate of PWD in the registration choices.
+    // Keep the record for existing issue and responsibility references, while
+    // excluding it from the public department selector.
+    const data = await Department.find({
+      isActive: true,
+      name: { $ne: "Road Department" },
+    })
       .select("name code")
       .sort({ name: 1 })
       .lean();
@@ -53,22 +76,68 @@ const getDepartments = async (req, res) => {
 };
 
 const getLocalBodies = async (req, res) => {
-  const { constituencyId } = req.query;
+  const { constituencyId, district } = req.query;
+  if (district === undefined && constituencyId === undefined) {
+    try {
+      const data = await LocalBody.find({ isActive: true })
+        .select("name type district state wardCount")
+        .sort({ name: 1, _id: 1 })
+        .lean();
+      return respondWithData(res, data);
+    } catch (error) {
+      console.error("Get Public Local Bodies Error:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Failed to fetch local bodies.",
+      });
+    }
+  }
+
+  if (district !== undefined) {
+    if (typeof district !== "string" || !district.trim() || district.length > 100) {
+      return invalidIdResponse(res, "district");
+    }
+
+    try {
+      const escapedDistrict = district.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const data = await LocalBody.find({
+        district: { $regex: `^${escapedDistrict}$`, $options: "i" },
+        isActive: true,
+      })
+        .select("name type district state wardCount")
+        .sort({ name: 1, _id: 1 })
+        .lean();
+      return respondWithData(res, data);
+    } catch (error) {
+      console.error("Get Public Local Bodies by District Error:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Failed to fetch local bodies.",
+      });
+    }
+  }
+
   if (
     typeof constituencyId !== "string" ||
     !mongoose.Types.ObjectId.isValid(constituencyId)
   ) {
-    return invalidIdResponse(res, "constituency ID");
+    return invalidIdResponse(res, "district or constituency ID");
   }
 
   try {
-    const data = await LocalBody.find({
+    const localBodyIds = await Area.distinct("localBodyId", {
       constituencyId,
       isActive: true,
-    })
-      .select("name type district state constituencyId")
-      .sort({ name: 1 })
-      .lean();
+    });
+    const data = localBodyIds.length
+      ? await LocalBody.find({
+          _id: { $in: localBodyIds },
+          isActive: true,
+        })
+          .select("name type district state wardCount")
+          .sort({ name: 1, _id: 1 })
+          .lean()
+      : [];
 
     return respondWithData(res, data);
   } catch (error) {
@@ -81,17 +150,27 @@ const getLocalBodies = async (req, res) => {
 };
 
 const getAreas = async (req, res) => {
-  const { localBodyId } = req.query;
+  const { localBodyId, constituencyId } = req.query;
   if (
     typeof localBodyId !== "string" ||
-    !mongoose.Types.ObjectId.isValid(localBodyId)
+    !mongoose.Types.ObjectId.isValid(localBodyId) ||
+    (constituencyId !== undefined &&
+      (typeof constituencyId !== "string" ||
+        !mongoose.Types.ObjectId.isValid(constituencyId)))
   ) {
-    return invalidIdResponse(res, "local body ID");
+    return res.status(400).json({
+      success: false,
+      message: "A valid local body ID is required.",
+    });
   }
 
   try {
-    const data = await Area.find({ localBodyId, isActive: true })
-      .select("name wardNumber pincode localBodyId constituencyId")
+    const data = await Area.find({
+      localBodyId,
+      ...(constituencyId ? { constituencyId } : {}),
+      isActive: true,
+    })
+      .select("name wardNumber pincode localBodyId")
       .sort({ wardNumber: 1, name: 1 })
       .lean();
 
@@ -116,11 +195,18 @@ const getCategories = async (req, res) => {
   }
 
   const filter = { isActive: true };
-  if (departmentId) filter.departmentId = departmentId;
+  if (departmentId) {
+    filter.$or = [
+      { departmentId },
+      { sharedDepartmentIds: departmentId },
+    ];
+  }
 
   try {
     const data = await Category.find(filter)
-      .select("name departmentId")
+      .select("name departmentId sharedDepartmentIds")
+      .populate("departmentId", "name")
+      .populate("sharedDepartmentIds", "name")
       .sort({ name: 1 })
       .lean();
 
@@ -135,6 +221,7 @@ const getCategories = async (req, res) => {
 };
 
 module.exports = {
+  getDistricts,
   getConstituencies,
   getDepartments,
   getLocalBodies,

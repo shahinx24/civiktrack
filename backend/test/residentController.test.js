@@ -5,12 +5,14 @@ const mongoose = require("mongoose");
 const Area = require("../src/models/Area");
 const AuditLog = require("../src/models/AuditLog");
 const Category = require("../src/models/Category");
-const Constituency = require("../src/models/Constituency");
 const Department = require("../src/models/Department");
 const Issue = require("../src/models/Issue");
+const IssueAssignment = require("../src/models/IssueAssignment");
 const IssueUpdate = require("../src/models/IssueUpdate");
 const LocalBody = require("../src/models/LocalBody");
 const Notification = require("../src/models/Notification");
+const Responsibility = require("../src/models/Responsibility");
+const User = require("../src/models/User");
 const issueRoutes = require("../src/routes/issueRoutes");
 const notificationRoutes = require("../src/routes/notificationRoutes");
 const {
@@ -88,6 +90,55 @@ test("resident issue listing validates filters before database access", async ()
   }
 });
 
+test("resident issue list filters by the selected category", async () => {
+  const originalFind = Issue.find;
+  const originalCountDocuments = Issue.countDocuments;
+  const originalAggregate = Issue.aggregate;
+  const categoryId = "507f1f77bcf86cd799439011";
+  let issueFilter;
+  const query = {
+    select() {
+      return this;
+    },
+    populate() {
+      return this;
+    },
+    sort() {
+      return this;
+    },
+    skip() {
+      return this;
+    },
+    limit() {
+      return this;
+    },
+    lean: async () => [],
+  };
+  Issue.find = (filter) => {
+    issueFilter = filter;
+    return query;
+  };
+  Issue.countDocuments = async () => 0;
+  Issue.aggregate = async () => [];
+
+  try {
+    const response = createResponse();
+    await getMyIssues(
+      {
+        query: { categoryId },
+        user: { _id: "507f1f77bcf86cd799439012" },
+      },
+      response
+    );
+    assert.equal(response.statusCode, 200);
+    assert.equal(issueFilter.categoryId, categoryId);
+  } finally {
+    Issue.find = originalFind;
+    Issue.countDocuments = originalCountDocuments;
+    Issue.aggregate = originalAggregate;
+  }
+});
+
 test("issue submission validates required fields, references, and rejects coordinates", async () => {
   const invalidCases = [
     [{}, /title is required/i],
@@ -97,7 +148,6 @@ test("issue submission validates required fields, references, and rejects coordi
         description: "Water is overflowing.",
         address: "Main Road",
         categoryId: "507f1f77bcf86cd799439011",
-        constituencyId: "507f1f77bcf86cd799439011",
         localBodyId: "507f1f77bcf86cd799439011",
         areaId: "invalid",
       },
@@ -109,7 +159,6 @@ test("issue submission validates required fields, references, and rejects coordi
         description: "Water is overflowing.",
         address: "Main Road",
         categoryId: "507f1f77bcf86cd799439011",
-        constituencyId: "507f1f77bcf86cd799439011",
         localBodyId: "507f1f77bcf86cd799439011",
         areaId: "507f1f77bcf86cd799439011",
         coordinates: { latitude: 10, longitude: 76 },
@@ -122,12 +171,23 @@ test("issue submission validates required fields, references, and rejects coordi
         description: "Water is overflowing.",
         address: "Main Road",
         categoryId: "507f1f77bcf86cd799439011",
-        constituencyId: "507f1f77bcf86cd799439011",
         localBodyId: "507f1f77bcf86cd799439011",
         areaId: "507f1f77bcf86cd799439011",
         latitude: 10,
       },
       /unsupported issue field: latitude/i,
+    ],
+    [
+      {
+        title: "Blocked drain",
+        description: "Water is overflowing.",
+        address: "Main Road",
+        categoryId: "507f1f77bcf86cd799439011",
+        constituencyId: "507f1f77bcf86cd799439011",
+        localBodyId: "507f1f77bcf86cd799439011",
+        areaId: "507f1f77bcf86cd799439011",
+      },
+      /unsupported issue field: constituencyId/i,
     ],
   ];
 
@@ -146,14 +206,20 @@ test("issue schema no longer defines coordinate fields", () => {
 });
 
 test("issue submission creates an owned issue, initial timeline, notification, and audit log", async () => {
+  const responsibleUserId = new mongoose.Types.ObjectId();
+  const responsibilityId = new mongoose.Types.ObjectId();
+  const localBodyResponsibilityId = new mongoose.Types.ObjectId();
+  const localBodyResponsibleUserId = new mongoose.Types.ObjectId();
   const methods = [
     [mongoose, "startSession"],
     [Category, "findOne"],
-    [Constituency, "findOne"],
     [LocalBody, "findOne"],
     [Area, "findOne"],
     [Department, "findOne"],
+    [Responsibility, "find"],
+    [User, "find"],
     [Issue.prototype, "save"],
+    [IssueAssignment, "create"],
     [IssueUpdate, "create"],
     [Notification, "create"],
     [AuditLog, "create"],
@@ -170,25 +236,82 @@ test("issue submission creates an owned issue, initial timeline, notification, a
     resolutionTime: 24,
     resolutionTimeUnit: "hours",
   };
+  const responsibilityQuery = {
+    select() {
+      return this;
+    },
+    session() {
+      return this;
+    },
+    lean: async () => [
+      {
+        _id: responsibilityId,
+        responsibleUserId,
+        jurisdictionLevel: "ward",
+        categoryIds: [],
+      },
+      {
+        _id: localBodyResponsibilityId,
+        responsibleUserId: localBodyResponsibleUserId,
+        jurisdictionLevel: "local_body",
+        categoryIds: [],
+      },
+    ],
+  };
+  const userQuery = {
+    select() {
+      return this;
+    },
+    session() {
+      return this;
+    },
+    lean: async () => [
+      { _id: responsibleUserId },
+      { _id: localBodyResponsibleUserId },
+    ],
+  };
   const captured = {};
+  let activeReferenceQueries = 0;
+  let maxConcurrentReferenceQueries = 0;
+  const selectedLocalBodyId = "507f1f77bcf86cd799439013";
+  const selectedAreaId = "507f1f77bcf86cd799439014";
   const referenceQuery = (result) => ({
     session() {
       return this;
     },
-    select: async () => result,
+    select: async () => {
+      activeReferenceQueries += 1;
+      maxConcurrentReferenceQueries = Math.max(
+        maxConcurrentReferenceQueries,
+        activeReferenceQueries
+      );
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      activeReferenceQueries -= 1;
+      return result;
+    },
   });
 
   mongoose.startSession = async () => session;
   Category.findOne = () => referenceQuery(category);
-  Constituency.findOne = () => referenceQuery({ _id: new mongoose.Types.ObjectId() });
   LocalBody.findOne = () =>
     referenceQuery({ _id: new mongoose.Types.ObjectId() });
-  Area.findOne = () => referenceQuery({ _id: new mongoose.Types.ObjectId() });
-  Department.findOne = () =>
-    referenceQuery({ _id: new mongoose.Types.ObjectId() });
+  Area.findOne = (filter) => {
+    captured.areaFilter = filter;
+    return referenceQuery({ _id: new mongoose.Types.ObjectId() });
+  };
+  Department.findOne = () => referenceQuery({ _id: departmentId });
+  Responsibility.find = (filter) => {
+    captured.responsibilityFilter = filter;
+    return responsibilityQuery;
+  };
+  User.find = () => userQuery;
   Issue.prototype.save = async function saveIssue() {
     await this.validate();
     return this;
+  };
+  IssueAssignment.create = async (documents, options) => {
+    captured.assignments = documents;
+    captured.assignmentOptions = options;
   };
   IssueUpdate.create = async (documents, options) => {
     captured.updates = documents;
@@ -212,9 +335,8 @@ test("issue submission creates an owned issue, initial timeline, notification, a
           description: "Water is overflowing onto the road.",
           address: "Main Road near the bus stop",
           categoryId: "507f1f77bcf86cd799439011",
-          constituencyId: "507f1f77bcf86cd799439012",
-          localBodyId: "507f1f77bcf86cd799439013",
-          areaId: "507f1f77bcf86cd799439014",
+          localBodyId: selectedLocalBodyId,
+          areaId: selectedAreaId,
         },
         user: { _id: residentId },
         ip: "127.0.0.1",
@@ -224,8 +346,22 @@ test("issue submission creates an owned issue, initial timeline, notification, a
     );
 
     assert.equal(response.statusCode, 201);
+    assert.match(response.payload.message, /routed to the responsible person/i);
+    assert.equal(response.payload.routing.status, "assigned");
+    assert.equal(
+      response.payload.routing.assignedTo,
+      String(responsibleUserId)
+    );
     assert.equal(String(response.payload.data.reportedBy), String(residentId));
     assert.equal(String(response.payload.data.departmentId), String(departmentId));
+    assert.equal(
+      String(response.payload.data.localBodyId),
+      selectedLocalBodyId
+    );
+    assert.equal(
+      String(response.payload.data.areaId),
+      selectedAreaId
+    );
     assert.equal(response.payload.data.status, "submitted");
     assert.match(response.payload.data.issueNumber, /^CT-\d{8}-[A-F0-9]{12}$/);
     assert.equal(
@@ -235,11 +371,128 @@ test("issue submission creates an owned issue, initial timeline, notification, a
     );
     assert.equal(captured.updates[0].status, "submitted");
     assert.equal(captured.notifications[0].type, "issue_submitted");
+    assert.equal(captured.notifications[1].type, "issue_routed");
+    assert.equal(
+      String(captured.assignments[0].assignedTo),
+      String(responsibleUserId)
+    );
+    assert.equal(
+      String(captured.assignments[0].responsibilityId),
+      String(responsibilityId)
+    );
+    assert.equal(captured.assignments[0].assignmentType, "automatic");
+    assert.equal(
+      String(captured.responsibilityFilter.departmentId),
+      String(departmentId)
+    );
+    assert.equal(captured.areaFilter.localBodyId, selectedLocalBodyId);
+    assert.equal(captured.areaFilter._id, selectedAreaId);
+    assert.equal(captured.areaFilter.isActive, true);
+    assert.equal(maxConcurrentReferenceQueries, 1);
+    assert.equal(captured.responsibilityFilter.$and[1].$or.length, 2);
     assert.equal(captured.auditLogs[0].action, "issue_submitted");
     assert.equal(captured.updateOptions.session, session);
     assert.equal(captured.notificationOptions.session, session);
     assert.equal(captured.auditOptions.session, session);
+    assert.equal(captured.assignmentOptions.session, session);
     assert.equal("coordinates" in response.payload.data, false);
+  } finally {
+    originals.forEach(([target, key, original]) => {
+      target[key] = original;
+    });
+  }
+});
+
+test("issue remains submitted when no active responsibility matches", async () => {
+  const methods = [
+    [mongoose, "startSession"],
+    [Category, "findOne"],
+    [LocalBody, "findOne"],
+    [Area, "findOne"],
+    [Department, "findOne"],
+    [Responsibility, "find"],
+    [User, "find"],
+    [Issue.prototype, "save"],
+    [IssueAssignment, "create"],
+    [IssueUpdate, "create"],
+    [Notification, "create"],
+    [AuditLog, "create"],
+  ];
+  const originals = methods.map(([target, key]) => [target, key, target[key]]);
+  const session = {
+    withTransaction: async (callback) => callback(session),
+    endSession: async () => {},
+  };
+  const referenceQuery = (result) => ({
+    session() {
+      return this;
+    },
+    select: async () => result,
+  });
+  let notifications;
+
+  mongoose.startSession = async () => session;
+  Category.findOne = () =>
+    referenceQuery({
+      departmentId: new mongoose.Types.ObjectId(),
+      resolutionTime: 7,
+      resolutionTimeUnit: "days",
+    });
+  LocalBody.findOne = () =>
+    referenceQuery({ _id: new mongoose.Types.ObjectId() });
+  Area.findOne = () =>
+    referenceQuery({ _id: new mongoose.Types.ObjectId() });
+  Department.findOne = () =>
+    referenceQuery({ _id: new mongoose.Types.ObjectId() });
+  Responsibility.find = () => ({
+    select() {
+      return this;
+    },
+    session() {
+      return this;
+    },
+    lean: async () => [],
+  });
+  User.find = async () => {
+    throw new Error("No user lookup is needed without responsibilities.");
+  };
+  Issue.prototype.save = async function saveIssue() {
+    await this.validate();
+    return this;
+  };
+  IssueAssignment.create = async () => {
+    throw new Error("An unmatched issue must not create an assignment.");
+  };
+  IssueUpdate.create = async () => {};
+  Notification.create = async (documents) => {
+    notifications = documents;
+  };
+  AuditLog.create = async () => {};
+
+  try {
+    const response = createResponse();
+    await createIssue(
+      {
+        body: {
+          title: "Blocked drain",
+          description: "Water is overflowing onto the road.",
+          address: "Main Road near the bus stop",
+          categoryId: "507f1f77bcf86cd799439011",
+          localBodyId: "507f1f77bcf86cd799439013",
+          areaId: "507f1f77bcf86cd799439014",
+        },
+        user: { _id: new mongoose.Types.ObjectId() },
+        ip: "127.0.0.1",
+        get: () => "resident-test",
+      },
+      response
+    );
+
+    assert.equal(response.statusCode, 201);
+    assert.match(response.payload.message, /remains unassigned/i);
+    assert.equal(response.payload.routing.status, "unassigned");
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0].type, "issue_submitted");
   } finally {
     originals.forEach(([target, key, original]) => {
       target[key] = original;

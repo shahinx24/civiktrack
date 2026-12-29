@@ -6,7 +6,7 @@ const {
 } = require("../controllers/authController");
 const { getMyProfile, updateMyProfile } = require("../controllers/profileController");
 const {
-  sendVerificationCodes,
+  sendVerificationCode,
   verifyRegistration,
 } = require("../controllers/verificationController");
 const { protect } = require("../middleware/authMiddleware");
@@ -21,7 +21,8 @@ router.post("/login", login);
 
 router.get("/me", protect, getMyProfile);
 router.put("/profile", protect, updateMyProfile);
-router.post("/verification/send", sendVerificationCodes);
+router.post("/verification/send", sendVerificationCode);
+router.post("/verification/resend", sendVerificationCode);
 router.post("/verification/verify", verifyRegistration);
 
 module.exports = router;

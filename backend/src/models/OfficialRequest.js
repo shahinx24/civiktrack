@@ -84,7 +84,7 @@ const officialRequestSchema = new mongoose.Schema(
       default: null,
     },
 
-    // Requested constituency
+    // Optional legacy relationship retained for pre-migration requests.
     constituencyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Constituency",
@@ -234,10 +234,10 @@ officialRequestSchema.pre("validate", function () {
   // Registration validation
   if (this.requestType === "registration") {
     if (this.requestedRole === "authorized_official") {
-      if (!this.constituencyId) {
+      if (!this.localBodyId) {
         this.invalidate(
-          "constituencyId",
-          "A constituency is required for MLA registration."
+          "localBodyId",
+          "A local body is required for MLA registration."
         );
       }
     }
@@ -319,34 +319,26 @@ officialRequestSchema.pre("validate", function () {
       );
     }
 
-    if (
-      this.requestedRole === "authorized_official" &&
-      !this.constituencyId
-    ) {
-      this.invalidate(
-        "constituencyId",
-        "A constituency is required when changing to an authorized official."
-      );
+    if (this.requestedRole === "authorized") {
+      this.validateResponsibilityDetails();
     }
+
   }
 });
 
 // RESPONSIBILITY DETAILS VALIDATION
 officialRequestSchema.methods.validateResponsibilityDetails =
   function () {
+    // Local Body is the jurisdiction reference for authorized personnel.
+    if (!this.localBodyId) {
+      this.invalidate("localBodyId", "A Local Body is required for authorized personnel requests.");
+    }
+
     // Department is mandatory
     if (!this.departmentId) {
       this.invalidate(
         "departmentId",
         "A department is required."
-      );
-    }
-
-    // Constituency is mandatory for every jurisdiction
-    if (!this.constituencyId) {
-      this.invalidate(
-        "constituencyId",
-        "A constituency is required."
       );
     }
 
@@ -394,15 +386,8 @@ officialRequestSchema.methods.validateResponsibilityDetails =
       }
     }
 
-    // Constituency-level responsibility
+    // Legacy broad-level responsibilities still require an explicit Local Body.
     if (this.jurisdictionLevel === "constituency") {
-      if (this.localBodyId) {
-        this.invalidate(
-          "localBodyId",
-          "Constituency-level requests cannot specify a local body."
-        );
-      }
-
       if (this.requestedAreaIds.length > 0) {
         this.invalidate(
           "requestedAreaIds",

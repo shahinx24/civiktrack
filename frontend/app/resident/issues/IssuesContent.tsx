@@ -5,9 +5,8 @@ import { useCallback, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { FilterBar } from "@/components/common/FilterBar";
 import { PageHeader } from "@/components/common/PageHeader";
-import { Badge, formatStatusLabel, statusBadgeVariant } from "@/components/ui/Badge";
+import { Badge, statusBadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { SelectInput, TextInput } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import {
@@ -25,10 +24,9 @@ import { useAsyncData } from "@/hooks/useAsyncData";
 import type {
   IssueStatus,
   IssueUpdateItem,
-  ResidentIssue,
   ResidentIssueResponse,
 } from "@/types";
-import { formatDate, formatDateTime, getPopulatedName } from "@/utils/formatters";
+import { formatDate, formatDateTime, formatResidentStatusLabel, getResidentStatusExplanation, getPopulatedName } from "@/utils/formatters";
 
 const ISSUE_STATUSES: IssueStatus[] = [
   "submitted",
@@ -134,74 +132,11 @@ export default function ResidentIssuesContent() {
 
   const issues = data?.data ?? [];
   const totalPages = Math.max(1, data?.totalPages ?? 1);
-  const columns: DataTableColumn<ResidentIssue>[] = [
-    {
-      key: "complaint",
-      header: "Complaint",
-      render: (issue) => (
-        <>
-          <p className="ct-table__primary">{issue.issueNumber}</p>
-          <p>{issue.title}</p>
-        </>
-      ),
-    },
-    {
-      key: "category",
-      header: "Category",
-      render: (issue) => getPopulatedName(issue.categoryId),
-    },
-    {
-      key: "location",
-      header: "Location",
-      render: (issue) => (
-        <>
-          <p>{getPopulatedName(issue.areaId)}</p>
-          <p className="ct-table__secondary">
-            {getPopulatedName(issue.localBodyId)}
-          </p>
-        </>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (issue) => (
-        <Badge variant={statusBadgeVariant(issue.status)}>
-          {formatStatusLabel(issue.status)}
-        </Badge>
-      ),
-    },
-    {
-      key: "submitted",
-      header: "Submitted",
-      render: (issue) => formatDate(issue.submittedAt),
-    },
-    {
-      key: "due",
-      header: "Due date",
-      render: (issue) => formatDate(issue.dueDate),
-    },
-    {
-      key: "actions",
-      header: "Details",
-      align: "right",
-      render: (issue) => (
-        <Button
-          variant="soft"
-          size="sm"
-          onClick={() => void openDetails(issue._id)}
-        >
-          View
-        </Button>
-      ),
-    },
-  ];
-
   return (
     <div className="ct-workspace-section">
       <PageHeader
         title="My Submitted Complaints"
-        subtitle="Track complaint status, deadlines, and chronological updates."
+        subtitle="See your reports and follow each update."
         actions={
           <Link
             href="/resident/report"
@@ -219,7 +154,7 @@ export default function ResidentIssuesContent() {
         <form className="flex flex-wrap gap-2" onSubmit={submitSearch}>
           <TextInput
             aria-label="Search complaints"
-            placeholder="Search issue number or title"
+            placeholder="Search your reports"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
           />
@@ -239,7 +174,7 @@ export default function ResidentIssuesContent() {
           <option value="">All statuses</option>
           {ISSUE_STATUSES.map((status) => (
             <option key={status} value={status}>
-              {formatStatusLabel(status)}
+              {formatResidentStatusLabel(status)}
             </option>
           ))}
         </SelectInput>
@@ -284,27 +219,23 @@ export default function ResidentIssuesContent() {
           }
         />
       ) : (
-        <DataTable
-          title={`${data?.total ?? 0} matching complaints`}
-          columns={columns}
-          rows={issues}
-          rowKey={(issue) => issue._id}
-          pagination={{
-            page,
-            totalPages,
-            onPageChange: (nextPage) => {
-              setLoading(true);
-              setPage(nextPage);
-            },
-          }}
-        />
+        <section className="space-y-3" aria-label="Your reports">
+          <h2 className="font-semibold text-[#173b57]">{data?.total ?? 0} reports</h2>
+          {issues.map((issue) => <article key={issue._id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold text-[#173b57]">{issue.title}</h3><p className="mt-1 text-sm text-slate-600">{getPopulatedName(issue.areaId)}, {getPopulatedName(issue.localBodyId)}</p></div><Badge variant={statusBadgeVariant(issue.status)}>{formatResidentStatusLabel(issue.status)}</Badge></div>
+            <p className="mt-2 text-xs text-slate-500">Reported {formatDate(issue.submittedAt)}</p>
+            <p className="mt-2 text-sm text-slate-700">{getResidentStatusExplanation(issue.status)}</p>
+            <Button className="mt-3" variant="soft" size="sm" onClick={() => void openDetails(issue._id)}>View report and updates</Button>
+          </article>)}
+          {totalPages > 1 && <div className="flex items-center justify-between pt-2"><span className="text-sm text-slate-500">Page {page} of {totalPages}</span><div className="flex gap-2"><Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => { setLoading(true); setPage((value) => Math.max(1, value - 1)); }}>Previous</Button><Button variant="outline" size="sm" disabled={page >= totalPages || loading} onClick={() => { setLoading(true); setPage((value) => Math.min(totalPages, value + 1)); }}>Next</Button></div></div>}
+        </section>
       )}
 
       <Modal
         open={Boolean(selectedIssueId)}
         onClose={closeDetails}
         title="Complaint details"
-        subtitle={issueDetail?.data.issueNumber}
+        subtitle={issueDetail?.data.title}
         size="lg"
       >
         {detailLoading ? (
@@ -323,7 +254,7 @@ export default function ResidentIssuesContent() {
                   {issueDetail.data.title}
                 </h3>
                 <Badge variant={statusBadgeVariant(issueDetail.data.status)}>
-                  {formatStatusLabel(issueDetail.data.status)}
+                  {formatResidentStatusLabel(issueDetail.data.status)}
                 </Badge>
               </div>
               <p className="whitespace-pre-wrap text-sm text-slate-700">
@@ -381,7 +312,7 @@ export default function ResidentIssuesContent() {
                       <div className="flex flex-wrap items-center gap-2">
                         {update.status && (
                           <Badge variant={statusBadgeVariant(update.status)}>
-                            {formatStatusLabel(update.status)}
+                            {formatResidentStatusLabel(update.status)}
                           </Badge>
                         )}
                         <time className="text-xs text-slate-500">

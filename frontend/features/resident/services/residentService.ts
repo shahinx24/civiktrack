@@ -88,11 +88,21 @@ export function markNotificationRead(
   return apiRequest<NotificationActionResponse>(
     `/notifications/${encodeURIComponent(id)}/read`,
     { method: "PATCH" }
-  );
+  ).then((response) => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("civictrack:notifications-updated"));
+    }
+    return response;
+  });
 }
 
 export function markAllNotificationsRead(): Promise<NotificationActionResponse> {
   return apiRequest<NotificationActionResponse>("/notifications/read-all", {
     method: "PATCH",
+  }).then((response) => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("civictrack:notifications-updated"));
+    }
+    return response;
   });
 }

@@ -143,14 +143,16 @@ const registerUser = async (req, res) => {
       accountStatus: user.accountStatus,
       isEmailVerified: user.isEmailVerified,
       isPhoneVerified: user.isPhoneVerified,
+      localBodyId: user.localBodyId?.toString(),
+      areaId: user.areaId?.toString(),
     };
 
     return res.status(201).json({
       success: true,
       message:
         role === "resident"
-          ? "Registration successful. Verify your email and phone before signing in."
-          : "Registration submitted successfully. Verify your email and phone; your account will remain pending until approved.",
+          ? "Registration successful. Verify your email before signing in."
+          : "Registration submitted successfully. Verify your email; your account will remain pending until approved.",
       user: userData,
       ...(result.officialRequest && {
         request: {
@@ -175,13 +177,18 @@ const registerUser = async (req, res) => {
       });
     }
 
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
     console.error("Registration Error:", error);
 
-    return res.status(error.statusCode || 500).json({
+    return res.status(500).json({
       success: false,
-      message: error.statusCode
-        ? error.message
-        : "Registration failed.",
+      message: "Registration failed.",
     });
   }
 };
@@ -288,12 +295,12 @@ const login = async (req, res) => {
 
     if (
       accountType === "user" &&
-      (!user.isEmailVerified || !user.isPhoneVerified)
+      !user.isEmailVerified
     ) {
       return res.status(403).json({
         success: false,
         code: "VERIFICATION_REQUIRED",
-        message: "Verify your email address and phone number before signing in.",
+        message: "Verify your email address before signing in.",
       });
     }
 
@@ -321,6 +328,8 @@ const login = async (req, res) => {
       accountData.accountStatus = account.accountStatus;
       accountData.isEmailVerified = account.isEmailVerified;
       accountData.isPhoneVerified = account.isPhoneVerified;
+      accountData.localBodyId = account.localBodyId?.toString();
+      accountData.areaId = account.areaId?.toString();
     }
 
     return res.status(200).json({

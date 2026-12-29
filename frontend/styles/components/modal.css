@@ -44,14 +44,16 @@
 }
 
 .ct-modal__title {
-  font-size: 1.125rem;
+  font-size: 1.25rem;
+  line-height: 1.35;
   font-weight: 700;
   color: var(--ct-navy);
 }
 
 .ct-modal__subtitle {
   margin-top: 0.25rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--ct-text-muted);
 }
 

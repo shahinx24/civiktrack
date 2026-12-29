@@ -99,6 +99,18 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+    localBodyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "LocalBody",
+      default: null,
+    },
+
+    areaId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Area",
+      default: null,
+    },
+
     // MANAGEMENT RELATIONSHIP
     managedBy: {
       type: mongoose.Schema.Types.ObjectId,

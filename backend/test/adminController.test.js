@@ -4,6 +4,10 @@ const express = require("express");
 const mongoose = require("mongoose");
 const adminMasterDataRoutes = require("../src/routes/adminMasterDataRoutes");
 const adminUserRoutes = require("../src/routes/adminUserRoutes");
+const Area = require("../src/models/Area");
+const AuditLog = require("../src/models/AuditLog");
+const Constituency = require("../src/models/Constituency");
+const LocalBody = require("../src/models/LocalBody");
 const User = require("../src/models/User");
 const {
   getAdminUsers,
@@ -14,6 +18,7 @@ const {
 const {
   getAdminMasterData,
   createAdminMasterData,
+  deactivateAdminMasterData,
   getAdminAuditLogs,
 } = require("../src/controllers/adminMasterDataController");
 
@@ -156,6 +161,167 @@ test("admin configuration routes reject unknown resources and malformed filters"
   );
   assert.equal(invalidCreateResponse.statusCode, 400);
   assert.match(invalidCreateResponse.payload.message, /unsupported configuration field/i);
+});
+
+test("admin ward search matches parent local body names and numeric ward numbers", async () => {
+  const originals = [
+    [Area, "find", Area.find],
+    [Area, "countDocuments", Area.countDocuments],
+    [LocalBody, "distinct", LocalBody.distinct],
+  ];
+  const localBodyId = new mongoose.Types.ObjectId();
+  let localBodySearch;
+  const areaFilters = [];
+  LocalBody.distinct = async (field, filter) => {
+    assert.equal(field, "_id");
+    localBodySearch = filter;
+    return [localBodyId];
+  };
+  Area.find = (filter) => {
+    areaFilters.push(filter);
+    return {
+      sort() {
+        return this;
+      },
+      populate() {
+        return this;
+      },
+      skip() {
+        return this;
+      },
+      limit() {
+        return this;
+      },
+      lean: async () => [],
+    };
+  };
+  Area.countDocuments = async () => 0;
+
+  try {
+    const parentResponse = createResponse();
+    await getAdminMasterData(
+      { query: { q: "Kondotty" } },
+      parentResponse,
+      "areas"
+    );
+    assert.equal(parentResponse.statusCode, 200);
+    assert.equal(localBodySearch.name.$regex, "Kondotty");
+    assert.deepEqual(areaFilters[0].$or[3].localBodyId.$in, [localBodyId]);
+
+    const wardResponse = createResponse();
+    await getAdminMasterData({ query: { q: "12" } }, wardResponse, "areas");
+    assert.equal(wardResponse.statusCode, 200);
+    assert.deepEqual(areaFilters[1].$or[4], { wardNumber: 12 });
+  } finally {
+    originals.forEach(([target, key, original]) => {
+      target[key] = original;
+    });
+  }
+});
+
+test("creating a local body generates its configured ward records", async () => {
+  const originals = [
+    [mongoose, "startSession", mongoose.startSession],
+    [LocalBody.prototype, "save", LocalBody.prototype.save],
+    [Area, "bulkWrite", Area.bulkWrite],
+    [AuditLog, "create", AuditLog.create],
+  ];
+  const captured = {};
+  mongoose.startSession = async () => ({
+    withTransaction: async (callback) => callback({}),
+    endSession: async () => {},
+  });
+  LocalBody.prototype.save = async function saveLocalBody() {
+    await this.validate();
+    return this;
+  };
+  Area.bulkWrite = async (operations, options) => {
+    captured.operations = operations;
+    captured.options = options;
+  };
+  AuditLog.create = async () => {};
+
+  try {
+    const response = createResponse();
+    await createAdminMasterData(
+      {
+        body: {
+          name: "Example Municipality",
+          type: "Municipality",
+          wardCount: 3,
+          district: "Malappuram",
+          state: "Kerala",
+        },
+        user: { _id: new mongoose.Types.ObjectId() },
+        get: () => "admin-test",
+      },
+      response,
+      "local-bodies"
+    );
+
+    assert.equal(response.statusCode, 201);
+    assert.equal(captured.operations.length, 4);
+    assert.deepEqual(
+      captured.operations.slice(0, 3).map(({ updateOne }) => ({
+        parentId: updateOne.filter.localBodyId,
+        wardNumber: updateOne.filter.wardNumber,
+        upsert: updateOne.upsert,
+      })),
+      [1, 2, 3].map((wardNumber) => ({
+        parentId: response.payload.data._id,
+        wardNumber,
+        upsert: true,
+      }))
+    );
+  } finally {
+    originals.forEach(([target, key, original]) => {
+      target[key] = original;
+    });
+  }
+});
+
+test("constituencies with active ward mappings cannot be deactivated", async () => {
+  const originals = [
+    [mongoose, "startSession", mongoose.startSession],
+    [Constituency, "findById", Constituency.findById],
+    [LocalBody, "exists", LocalBody.exists],
+    [Area, "exists", Area.exists],
+  ];
+  const constituencyId = new mongoose.Types.ObjectId();
+  const record = {
+    _id: constituencyId,
+    isActive: true,
+    isModified: (field) => field === "isActive",
+    toObject: () => ({ _id: constituencyId, isActive: true }),
+  };
+  mongoose.startSession = async () => ({
+    withTransaction: async (callback) => callback({}),
+    endSession: async () => {},
+  });
+  Constituency.findById = () => ({
+    session: async () => record,
+  });
+  LocalBody.exists = () => ({
+    session: async () => null,
+  });
+  Area.exists = () => ({
+    session: async () => ({ _id: new mongoose.Types.ObjectId() }),
+  });
+
+  try {
+    const response = createResponse();
+    await deactivateAdminMasterData(
+      { params: { id: String(constituencyId) } },
+      response,
+      "constituencies"
+    );
+    assert.equal(response.statusCode, 409);
+    assert.match(response.payload.message, /deactivate the areas/i);
+  } finally {
+    originals.forEach(([target, key, original]) => {
+      target[key] = original;
+    });
+  }
 });
 
 test("audit log endpoint rejects unknown action filters", async () => {

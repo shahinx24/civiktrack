@@ -1,7 +1,7 @@
 "use client";
 
 import "@/styles/pages/workspace.css";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { FilterBar } from "@/components/common/FilterBar";
 import {
@@ -52,6 +52,16 @@ export default function OfficialApprovalsPage() {
   const [rejectReason, setRejectReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [linkedRequestId, setLinkedRequestId] = useState("");
+  const [loadedRequestId, setLoadedRequestId] = useState("");
+  const linkedRequestHandled = useRef(false);
+
+  useEffect(() => {
+    const requestId = new URLSearchParams(window.location.search).get("requestId");
+    if (!requestId) return;
+    const timer = window.setTimeout(() => setLinkedRequestId(requestId), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -63,15 +73,20 @@ export default function OfficialApprovalsPage() {
 
   useEffect(() => {
     let active = true;
+    const queryRequestId = linkedRequestId;
     getOfficialRequests({
       status,
       departmentId,
       search: submittedSearch,
+      requestId: linkedRequestId || undefined,
       page,
       limit: 10,
     })
       .then((response) => {
-        if (active) setResult(response);
+        if (active) {
+          setResult(response);
+          setLoadedRequestId(queryRequestId);
+        }
       })
       .catch((requestError: unknown) => {
         if (active) {
@@ -89,7 +104,21 @@ export default function OfficialApprovalsPage() {
     return () => {
       active = false;
     };
-  }, [status, departmentId, submittedSearch, page, refreshKey]);
+  }, [status, departmentId, submittedSearch, page, refreshKey, linkedRequestId]);
+
+  useEffect(() => {
+    if (
+      !linkedRequestId ||
+      loadedRequestId !== linkedRequestId ||
+      !result ||
+      linkedRequestHandled.current
+    ) return;
+    linkedRequestHandled.current = true;
+    if (result.data.some((request) => request._id === linkedRequestId)) {
+      const timer = window.setTimeout(() => setSelectedId(linkedRequestId), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [linkedRequestId, loadedRequestId, result]);
 
   const requests = result?.data || [];
   const selectedRequest =
@@ -179,7 +208,7 @@ export default function OfficialApprovalsPage() {
     },
     {
       key: "jurisdiction",
-      header: "Constituency / Jurisdiction",
+      header: "Local Body / Jurisdiction",
       render: (request) => {
         const responsibility =
           request.responsibilityId &&
@@ -187,9 +216,6 @@ export default function OfficialApprovalsPage() {
             ? request.responsibilityId
             : null;
         return [
-          getPopulatedName(
-            request.constituencyId || responsibility?.constituencyId
-          ),
           request.localBodyId || responsibility?.localBodyId
             ? getPopulatedName(
                 request.localBodyId || responsibility?.localBodyId
@@ -243,7 +269,7 @@ export default function OfficialApprovalsPage() {
     <div className="ct-workspace-section">
       <PageHeader
         title="Personnel Requests & Approvals"
-        subtitle="Review registration, jurisdiction-change, and permission-change requests from department personnel in your constituency."
+        subtitle="Review Authorized Personnel requests within your assigned Local Body."
         actions={
           <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
             Refresh
@@ -300,7 +326,7 @@ export default function OfficialApprovalsPage() {
 
       {error && <ErrorAlert message={error} onRetry={refresh} />}
       {loading ? (
-        <LoadingState message="Loading constituency personnel requests..." />
+        <LoadingState message="Loading Local Body personnel requests..." />
       ) : error ? null : requests.length === 0 ? (
         <EmptyState
           title="No personnel requests found"
@@ -376,15 +402,6 @@ export default function OfficialApprovalsPage() {
                         {getPopulatedName(
                           selectedRequest.departmentId ||
                             responsibility?.departmentId
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="ct-profile-grid__label">Constituency</dt>
-                      <dd className="ct-profile-grid__value">
-                        {getPopulatedName(
-                          selectedRequest.constituencyId ||
-                            responsibility?.constituencyId
                         )}
                       </dd>
                     </div>
@@ -467,7 +484,10 @@ export default function OfficialApprovalsPage() {
                 </ul>
               </div>
             )}
-            {selectedRequest.reviewReason && (
+            {selectedRequest.status === "approved" && (
+              <div className="ct-alert ct-alert--success">Approved successfully.</div>
+            )}
+            {selectedRequest.status === "rejected" && selectedRequest.reviewReason && (
               <div className="ct-alert ct-alert--error">
                 Rejection reason: {selectedRequest.reviewReason}
               </div>

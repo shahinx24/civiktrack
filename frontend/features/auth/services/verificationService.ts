@@ -45,8 +45,6 @@ export function parsePendingVerificationContacts(
     parsed === null ||
     !("email" in parsed) ||
     typeof parsed.email !== "string" ||
-    !("phone" in parsed) ||
-    typeof parsed.phone !== "string" ||
     !("codesSent" in parsed) ||
     typeof parsed.codesSent !== "boolean"
   ) {
@@ -55,7 +53,6 @@ export function parsePendingVerificationContacts(
 
   return {
     email: parsed.email,
-    phone: parsed.phone,
     codesSent: parsed.codesSent,
   };
 }
@@ -108,6 +105,16 @@ export function sendVerificationCodes(
   request: SendVerificationRequest
 ): Promise<SendVerificationResponse> {
   return apiRequest<SendVerificationResponse>("/auth/verification/send", {
+    method: "POST",
+    body: request,
+    auth: false,
+  });
+}
+
+export function resendVerificationCode(
+  request: SendVerificationRequest
+): Promise<SendVerificationResponse> {
+  return apiRequest<SendVerificationResponse>("/auth/verification/resend", {
     method: "POST",
     body: request,
     auth: false,

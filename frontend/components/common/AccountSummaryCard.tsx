@@ -124,14 +124,6 @@ export function AccountSummaryCard({
                         {profile.isEmailVerified ? "verified" : "not verified"}
                       </dd>
                     </div>
-                    <div>
-                      <dt className="ct-profile-grid__label">
-                        Phone Verification
-                      </dt>
-                      <dd className="ct-profile-grid__value capitalize">
-                        {profile.isPhoneVerified ? "verified" : "not verified"}
-                      </dd>
-                    </div>
                   </>
                 )}
               </dl>

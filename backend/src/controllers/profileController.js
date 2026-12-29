@@ -12,6 +12,10 @@ const serializeProfile = (account) => ({
         accountStatus: account.accountStatus,
         isEmailVerified: account.isEmailVerified,
         isPhoneVerified: account.isPhoneVerified,
+        ...(account.localBodyId
+          ? { localBodyId: String(account.localBodyId) }
+          : {}),
+        ...(account.areaId ? { areaId: String(account.areaId) } : {}),
       }),
 });
 

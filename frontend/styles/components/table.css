@@ -8,18 +8,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  border-bottom: 1px solid #f1f5f9;
-  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--ct-border);
+  padding: 1rem 1.1rem;
 }
 
 .ct-table-card__title {
-  font-size: 1rem;
+  font-size: 1.25rem;
   font-weight: 700;
   color: var(--ct-navy);
 }
 
 .ct-table-card__subtitle {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--ct-text-muted);
 }
 
@@ -34,9 +35,9 @@
   padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--ct-border);
   background: var(--ct-surface-muted);
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
   color: var(--ct-text-muted);
-  text-align: right;
+  text-align: left;
 }
 
 .ct-table {
@@ -44,13 +45,13 @@
   min-width: 48rem;
   border-collapse: collapse;
   text-align: left;
-  font-size: 0.75rem;
+  font-size: 0.9375rem;
   white-space: nowrap;
 }
 
 .ct-table thead tr {
-  background: var(--ct-surface-muted);
-  font-size: 0.6875rem;
+  background: #f7f9f8;
+  font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -58,20 +59,20 @@
 }
 
 .ct-table th {
-  padding: 0.75rem 1rem;
+  padding: 0.8rem 0.9rem;
 }
 
 .ct-table tbody tr {
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid #edf1ef;
   transition: background-color 0.12s ease;
 }
 
 .ct-table tbody tr:hover {
-  background: rgba(248, 250, 252, 0.8);
+  background: #f8fbf9;
 }
 
 .ct-table td {
-  padding: 0.875rem 1rem;
+  padding: 0.8rem 0.9rem;
   color: var(--ct-text-secondary);
 }
 
@@ -85,7 +86,8 @@
 }
 
 .ct-table__secondary {
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
   color: var(--ct-text-muted);
 }
 
@@ -93,9 +95,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--ct-border);
   padding: 0.75rem 1rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   color: var(--ct-text-secondary);
 }
 
@@ -105,15 +107,15 @@
   gap: 0.5rem;
 }
 
+@media (max-width: 767px) {
+  .ct-table__scroll-hint {
+    display: block;
+  }
+}
+
 @media (max-width: 480px) {
   .ct-table-card__header {
     padding: 0.875rem 1rem;
-  }
-
-  @media (max-width: 767px) {
-    .ct-table__scroll-hint {
-      display: block;
-    }
   }
 
   .ct-table__pagination {

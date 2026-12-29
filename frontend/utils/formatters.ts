@@ -29,6 +29,36 @@ export function formatStatusLabel(status: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+export function formatResidentStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    submitted: "Report Received",
+    under_review: "Being Checked",
+    under_inspection: "Being Checked",
+    in_progress: "Work Is Going On",
+    awaiting_resources: "Waiting for Materials",
+    resolved: "Fixed",
+    rejected: "Report Not Accepted",
+    expired: "Past Due",
+    reopened: "Being Checked",
+  };
+  return labels[status] || formatStatusLabel(status);
+}
+
+export function getResidentStatusExplanation(status: string): string {
+  const explanations: Record<string, string> = {
+    submitted: "Your report has been sent to the team.",
+    under_review: "The team is checking the problem.",
+    under_inspection: "The team is checking the problem.",
+    in_progress: "The team is working to fix the problem.",
+    awaiting_resources: "The team needs materials before work can continue.",
+    resolved: "The team has marked this problem as fixed.",
+    rejected: "The team could not accept this report.",
+    expired: "This report passed its response date.",
+    reopened: "The team is checking this problem again.",
+  };
+  return explanations[status] || "See the latest update for more information.";
+}
+
 export function formatDate(value: string | Date | null | undefined): string {
   if (!value) return "—";
   return new Date(value).toLocaleDateString();

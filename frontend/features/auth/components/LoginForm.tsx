@@ -151,7 +151,7 @@ export default function LoginForm() {
             href="/auth/verify"
             className="ct-auth-link block text-center text-sm"
           >
-            Verify your email and phone number
+            Verify your email address
           </Link>
         )}
 

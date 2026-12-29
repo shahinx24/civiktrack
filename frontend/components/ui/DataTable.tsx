@@ -5,7 +5,7 @@ import { Card } from "./Card";
 
 export interface DataTableColumn<T> {
   key: string;
-  header: string;
+  header?: string;
   align?: "left" | "right";
   render: (row: T) => React.ReactNode;
 }
@@ -49,20 +49,22 @@ export function DataTable<T>({
           Swipe or scroll horizontally to see every column.
         </p>
         <table className="ct-table">
-          <thead>
-            <tr>
-              {columns.map((col) => (
-                <th
-                  key={col.key}
-                  className={
-                    col.align === "right" ? "ct-table__cell--right" : undefined
-                  }
-                >
-                  {col.header}
-                </th>
-              ))}
-            </tr>
-          </thead>
+          {columns.some((col) => col.header) && (
+            <thead>
+              <tr>
+                {columns.map((col) => (
+                  <th
+                    key={col.key}
+                    className={
+                      col.align === "right" ? "ct-table__cell--right" : undefined
+                    }
+                  >
+                    {col.header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          )}
           <tbody>
             {rows.map((row) => (
               <tr key={rowKey(row)}>

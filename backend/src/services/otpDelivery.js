@@ -4,9 +4,8 @@ const DELIVERY_TIMEOUT_MS = 10_000;
 
 const getEnv = (name) => (process.env[name] || "").trim();
 
-const createDeliveryError = (channel, safeMessage, providerCode) => {
+const createDeliveryError = (safeMessage, providerCode) => {
   const error = new Error(safeMessage);
-  error.channel = channel;
   error.safeMessage = safeMessage;
   if (providerCode) error.providerCode = providerCode;
   return error;
@@ -39,97 +38,57 @@ const assertDevelopmentModeAllowed = () => {
   }
 };
 
-const getMissingVariables = (names) => names.filter((name) => !getEnv(name));
+const verifyEmailTransport = async () => {
+  const transporter = nodemailer.createTransport({
+    host: getEnv("SMTP_HOST"),
+    port: Number(getEnv("SMTP_PORT") || 587),
+    secure: false,
+    requireTLS: true,
+    auth: {
+      user: getEnv("SMTP_USER"),
+      pass: getEnv("SMTP_PASS"),
+    },
+  });
 
-const getDeliveryConfigurationErrors = () => {
-  const errors = [];
-  const missingEmailVariables = getMissingVariables([
-    "SMTP_HOST",
-    "SMTP_FROM",
-    "SMTP_USER",
-    "SMTP_PASS",
-  ]);
-  const missingSmsVariables = getMissingVariables([
-    "TWILIO_ACCOUNT_SID",
-    "TWILIO_AUTH_TOKEN",
-    "TWILIO_FROM_NUMBER",
-  ]);
-
-  if (missingEmailVariables.length) {
-    errors.push({
-      channel: "email",
-      message: `Email delivery is not configured. Set ${missingEmailVariables.join(", ")}.`,
-    });
-  }
-  if (missingSmsVariables.length) {
-    errors.push({
-      channel: "sms",
-      message: `SMS delivery is not configured. Set ${missingSmsVariables.join(", ")}.`,
-    });
-  }
-
-  if (!missingEmailVariables.length) {
-    const port = Number(getEnv("SMTP_PORT") || 587);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      errors.push({
-        channel: "email",
-        message: "SMTP_PORT must be a valid TCP port from 1 to 65535.",
-      });
-    }
-
-    const secure = getEnv("SMTP_SECURE").toLowerCase();
-    if (secure && secure !== "true" && secure !== "false") {
-      errors.push({
-        channel: "email",
-        message: 'SMTP_SECURE must be either "true" or "false".',
-      });
-    } else if (port === 465 && secure !== "true") {
-      errors.push({
-        channel: "email",
-        message: "SMTP_PORT 465 requires SMTP_SECURE=true.",
-      });
-    }
-  }
-
-  return errors;
+  await transporter.verify();
+  console.log("SMTP authentication successful!");
 };
 
-const assertDeliveryConfigured = () => {
-  const errors = getDeliveryConfigurationErrors();
-  if (!errors.length) return;
-
-  const error = new Error(errors.map(({ message }) => message).join(" "));
-  error.status = 503;
-  error.deliveryFailures = errors;
-  throw error;
-};
+const getMissingEmailVariables = () =>
+  ["SMTP_HOST", "SMTP_FROM", "SMTP_USER", "SMTP_PASS"].filter(
+    (name) => !getEnv(name)
+  );
 
 const assertEmailConfigured = () => {
-  const missing = getMissingVariables([
-    "SMTP_HOST",
-    "SMTP_FROM",
-    "SMTP_USER",
-    "SMTP_PASS",
-  ]);
+  const missing = getMissingEmailVariables();
   if (missing.length) {
-    throw createDeliveryError(
-      "email",
+    const error = new Error(
       `Email delivery is not configured. Set ${missing.join(", ")}.`
     );
+    error.status = 503;
+    error.deliveryFailures = [{ channel: "email", message: error.message }];
+    throw error;
   }
-};
 
-const assertSmsConfigured = () => {
-  const missing = getMissingVariables([
-    "TWILIO_ACCOUNT_SID",
-    "TWILIO_AUTH_TOKEN",
-    "TWILIO_FROM_NUMBER",
-  ]);
-  if (missing.length) {
-    throw createDeliveryError(
-      "sms",
-      `SMS delivery is not configured. Set ${missing.join(", ")}.`
+  const port = Number(getEnv("SMTP_PORT") || 587);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    const error = new Error(
+      "SMTP_PORT must be a valid TCP port from 1 to 65535."
     );
+    error.status = 503;
+    throw error;
+  }
+
+  const secure = getEnv("SMTP_SECURE").toLowerCase();
+  if (secure && secure !== "true" && secure !== "false") {
+    const error = new Error('SMTP_SECURE must be either "true" or "false".');
+    error.status = 503;
+    throw error;
+  }
+  if (port === 465 && secure !== "true") {
+    const error = new Error("SMTP_PORT 465 requires SMTP_SECURE=true.");
+    error.status = 503;
+    throw error;
   }
 };
 
@@ -161,20 +120,7 @@ const sendEmailOtp = async (email, code) => {
 
   try {
     const port = Number(getEnv("SMTP_PORT") || 587);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      throw createDeliveryError(
-        "email",
-        "Email delivery configuration is invalid: SMTP_PORT must be a valid TCP port."
-      );
-    }
-
     const secure = getEnv("SMTP_SECURE").toLowerCase() === "true";
-    if (port === 465 && !secure) {
-      throw createDeliveryError(
-        "email",
-        "Email delivery configuration is invalid: SMTP_PORT 465 requires SMTP_SECURE=true."
-      );
-    }
     const transporter = nodemailer.createTransport({
       host: getEnv("SMTP_HOST"),
       port,
@@ -193,137 +139,36 @@ const sendEmailOtp = async (email, code) => {
       from: getEnv("SMTP_FROM"),
       to: email,
       subject: "CivicTrack verification code",
-      text: `Your CivicTrack verification code is ${code}. It expires in 10 minutes.`,
+      text: `Your CivicTrack verification code is ${code}. It expires in 10 minutes. If you did not request this code, you can safely ignore this email. Do not share your code with anyone.`,
+      html: `<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:0;background-color:#f1f7f7;font-family:Arial,Helvetica,sans-serif;color:#173b57;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f1f7f7;padding:32px 12px;">
+      <tr><td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #dcebea;border-radius:12px;overflow:hidden;">
+          <tr><td style="padding:22px 28px;background-color:#0f766e;color:#ffffff;font-size:20px;font-weight:bold;letter-spacing:0.2px;">CivicTrack</td></tr>
+          <tr><td style="padding:32px 28px 12px;font-size:24px;line-height:1.3;font-weight:bold;color:#173b57;">Verify your email address</td></tr>
+          <tr><td style="padding:0 28px 22px;font-size:15px;line-height:1.6;color:#526777;">Use the verification code below to finish verifying your CivicTrack account.</td></tr>
+          <tr><td align="center" style="padding:0 28px 22px;"><div style="display:inline-block;padding:16px 28px;border:1px solid #b8e2dc;border-radius:12px;background-color:#effaf8;color:#0f766e;font-family:Arial,Helvetica,sans-serif;font-size:34px;line-height:1.2;font-weight:bold;letter-spacing:8px;">${code}</div></td></tr>
+          <tr><td style="padding:0 28px 20px;font-size:14px;line-height:1.6;color:#526777;">This code expires in <strong style="color:#173b57;">10 minutes</strong>.</td></tr>
+          <tr><td style="padding:18px 28px 24px;border-top:1px solid #e6eeee;font-size:13px;line-height:1.6;color:#667985;">If you did not request this code, you can safely ignore this email. Do not share your verification code with anyone.</td></tr>
+        </table>
+        <div style="padding:16px 12px 0;font-size:12px;line-height:1.5;color:#778993;">CivicTrack account security</div>
+      </td></tr>
+    </table>
+  </body>
+</html>`,
     });
   } catch (error) {
-    if (error.channel === "email") throw error;
-    throw createDeliveryError("email", describeSmtpError(error), getSafeErrorCode(error));
-  }
-};
-
-const toE164PhoneNumber = (phone) => {
-  const trimmedPhone = phone.trim();
-  const digits = trimmedPhone.replace(/\D/g, "");
-  let e164Phone;
-
-  if (trimmedPhone.startsWith("+")) {
-    e164Phone = `+${digits}`;
-  } else if (digits.length === 10) {
-    const countryCode = getEnv("OTP_DEFAULT_COUNTRY_CODE") || "+91";
-    if (!/^\+[1-9]\d{0,2}$/.test(countryCode)) {
-      throw createDeliveryError(
-        "sms",
-        "SMS delivery configuration is invalid: OTP_DEFAULT_COUNTRY_CODE must be an E.164 country code."
-      );
-    }
-    e164Phone = `${countryCode}${digits}`;
-  } else {
-    e164Phone = `+${digits}`;
-  }
-
-  if (!/^\+[1-9]\d{9,14}$/.test(e164Phone)) {
-    throw createDeliveryError(
-      "sms",
-      "SMS delivery failed: the phone number is not a valid E.164 number."
-    );
-  }
-  return e164Phone;
-};
-
-const describeTwilioError = (status, providerCode) => {
-  const messages = {
-    20003:
-      "SMS delivery failed: Twilio authentication was rejected; check TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.",
-    21211:
-      "SMS delivery failed: Twilio rejected the destination; provide a valid E.164 phone number.",
-    21606:
-      "SMS delivery failed: Twilio rejected the sender; check TWILIO_FROM_NUMBER.",
-    21608:
-      "SMS delivery failed: this Twilio trial account can only message verified recipients.",
-    21614:
-      "SMS delivery failed: Twilio rejected the destination; provide a valid E.164 phone number.",
-  };
-  if (providerCode && messages[providerCode]) return messages[providerCode];
-  if (status === 401 || status === 403) {
-    return "SMS delivery failed: Twilio authentication or account authorization was rejected; check the Twilio credentials.";
-  }
-  if (status >= 500) {
-    return `SMS delivery failed: Twilio returned a temporary server error (HTTP ${status}).`;
-  }
-  return `SMS delivery failed: Twilio rejected the request (HTTP ${status}${providerCode ? `, error ${providerCode}` : ""}).`;
-};
-
-const sendPhoneOtp = async (phone, code) => {
-  assertSmsConfigured();
-  if (typeof fetch !== "function" || typeof AbortController !== "function") {
-    throw createDeliveryError(
-      "sms",
-      "SMS delivery requires a Node.js runtime with fetch and AbortController; use Node.js 18 or newer."
-    );
-  }
-
-  const accountSid = getEnv("TWILIO_ACCOUNT_SID");
-  const credentials = Buffer.from(
-    `${accountSid}:${getEnv("TWILIO_AUTH_TOKEN")}`
-  ).toString("base64");
-  const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`;
-  const body = new URLSearchParams({
-    To: toE164PhoneNumber(phone),
-    From: getEnv("TWILIO_FROM_NUMBER"),
-    Body: `Your CivicTrack verification code is ${code}. It expires in 10 minutes.`,
-  });
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
-  let response;
-  let providerCode;
-
-  try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${credentials}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body,
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      const payload = await response.json().catch(() => null);
-      providerCode =
-        payload && Number.isInteger(payload.code) ? payload.code : undefined;
-    }
-  } catch (error) {
-    if (controller.signal.aborted || error.name === "AbortError") {
-      throw createDeliveryError(
-        "sms",
-        "SMS delivery failed: the request to Twilio timed out."
-      );
-    }
-    const code = getSafeErrorCode(error) || getSafeErrorCode(error?.cause);
-    throw createDeliveryError(
-      "sms",
-      `SMS delivery failed: could not connect to Twilio${code ? ` (${code})` : ""}.`,
-      code
-    );
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  if (!response.ok) {
-    throw createDeliveryError(
-      "sms",
-      describeTwilioError(response.status, providerCode),
-      providerCode ? String(providerCode) : undefined
-    );
+    if (error.status) throw error;
+    throw createDeliveryError(describeSmtpError(error), getSafeErrorCode(error));
   }
 };
 
 module.exports = {
-  assertDeliveryConfigured,
   assertDevelopmentModeAllowed,
+  assertEmailConfigured,
   isDevelopmentOtpMode,
   sendEmailOtp,
-  sendPhoneOtp,
-  toE164PhoneNumber,
+  verifyEmailTransport,
 };

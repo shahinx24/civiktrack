@@ -22,7 +22,7 @@ test("personnel request actions reject malformed request IDs", async () => {
   for (const action of [approvePersonnelRequest, rejectPersonnelRequest]) {
     const response = createResponse();
     await action(
-      { params: { id: "not-an-object-id" }, body: { reason: "Valid reason" } },
+      { params: { id: "not-an-object-id" }, body: { reason: "Valid reason" }, user: { role: "authorized_official" } },
       response
     );
     assert.equal(response.statusCode, 400);
@@ -37,6 +37,7 @@ test("personnel request rejection requires a non-empty reason", async () => {
       {
         params: { id: "507f1f77bcf86cd799439011" },
         body: { reason },
+        user: { role: "authorized_official" },
       },
       response
     );
@@ -51,6 +52,7 @@ test("personnel request rejection limits reason length", async () => {
     {
       params: { id: "507f1f77bcf86cd799439011" },
       body: { reason: "x".repeat(501) },
+      user: { role: "authorized_official" },
     },
     response
   );

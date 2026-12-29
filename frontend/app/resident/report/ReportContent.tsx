@@ -18,13 +18,12 @@ import {
 } from "@/components/ui/StateBlocks";
 import { submitResidentIssue } from "@/features/resident/services/residentService";
 import {
-  getRegistrationAreas,
   getRegistrationCategories,
-  getRegistrationConstituencies,
-  getRegistrationLocalBodies,
+  getResidentIssueAreas,
+  getResidentIssueDistricts,
+  getResidentIssueLocalBodies,
   type AreaOption,
   type CategoryOption,
-  type ConstituencyOption,
   type LocalBodyOption,
 } from "@/features/auth/services/registrationLookupService";
 
@@ -33,12 +32,20 @@ export default function ResidentReportContent() {
   const [description, setDescription] = useState("");
   const [address, setAddress] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  const [constituencyId, setConstituencyId] = useState("");
+  const [departmentId, setDepartmentId] = useState("");
+  const [district, setDistrict] = useState("");
   const [localBodyId, setLocalBodyId] = useState("");
   const [areaId, setAreaId] = useState("");
 
   const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const [constituencies, setConstituencies] = useState<ConstituencyOption[]>([]);
+  const selectedCategory = categories.find((category) => category._id === categoryId);
+  const categoryAuthorities = selectedCategory
+    ? [selectedCategory.departmentId, ...(selectedCategory.sharedDepartmentIds ?? [])]
+        .filter((department): department is { _id: string; name: string } =>
+          Boolean(department && typeof department === "object" && "_id" in department && "name" in department)
+        )
+    : [];
+  const [districts, setDistricts] = useState<string[]>([]);
   const [localBodies, setLocalBodies] = useState<LocalBodyOption[]>([]);
   const [areas, setAreas] = useState<AreaOption[]>([]);
   const [lookupsLoading, setLookupsLoading] = useState(true);
@@ -47,7 +54,7 @@ export default function ResidentReportContent() {
   const [lookupError, setLookupError] = useState("");
   const [locationError, setLocationError] = useState("");
   const [formError, setFormError] = useState("");
-  const [successIssueNumber, setSuccessIssueNumber] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const localBodiesController = useRef<AbortController | null>(null);
   const areasController = useRef<AbortController | null>(null);
@@ -55,12 +62,12 @@ export default function ResidentReportContent() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      getRegistrationConstituencies(),
+      getResidentIssueDistricts(),
       getRegistrationCategories(),
     ])
-      .then(([nextConstituencies, nextCategories]) => {
+      .then(([nextDistricts, nextCategories]) => {
         if (!active) return;
-        setConstituencies(nextConstituencies);
+        setDistricts(nextDistricts);
         setCategories(nextCategories);
       })
       .catch((error: unknown) => {
@@ -81,10 +88,10 @@ export default function ResidentReportContent() {
     };
   }, []);
 
-  const handleConstituencyChange = (nextId: string) => {
+  const handleDistrictChange = (nextDistrict: string) => {
     localBodiesController.current?.abort();
     areasController.current?.abort();
-    setConstituencyId(nextId);
+    setDistrict(nextDistrict);
     setLocalBodyId("");
     setAreaId("");
     setLocalBodies([]);
@@ -92,12 +99,12 @@ export default function ResidentReportContent() {
     setLocalBodiesLoading(false);
     setAreasLoading(false);
     setLocationError("");
-    if (!nextId) return;
+    if (!nextDistrict) return;
 
     const controller = new AbortController();
     localBodiesController.current = controller;
     setLocalBodiesLoading(true);
-    getRegistrationLocalBodies(nextId, controller.signal)
+    getResidentIssueLocalBodies(nextDistrict, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) {
           setLocalBodies(data);
@@ -127,7 +134,7 @@ export default function ResidentReportContent() {
     const controller = new AbortController();
     areasController.current = controller;
     setAreasLoading(true);
-    getRegistrationAreas(nextId, controller.signal)
+    getResidentIssueAreas(nextId, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) {
           setAreas(data);
@@ -148,7 +155,7 @@ export default function ResidentReportContent() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError("");
-    setSuccessIssueNumber("");
+    setSuccessMessage("");
 
     setSubmitting(true);
     try {
@@ -157,16 +164,19 @@ export default function ResidentReportContent() {
         description,
         address,
         categoryId,
-        constituencyId,
+        ...(departmentId ? { departmentId } : {}),
         localBodyId,
         areaId,
       });
-      setSuccessIssueNumber(response.data.issueNumber);
+      setSuccessMessage(
+        `${response.message || "Complaint submitted."} Reference: ${response.data.issueNumber}.`
+      );
       setTitle("");
       setDescription("");
       setAddress("");
       setCategoryId("");
-      setConstituencyId("");
+      setDepartmentId("");
+      setDistrict("");
       setLocalBodyId("");
       setAreaId("");
       setLocalBodies([]);
@@ -184,17 +194,13 @@ export default function ResidentReportContent() {
     <div className="ct-workspace-section">
       <PageHeader
         title="Report a New Problem"
-        subtitle="Submit a complaint with its category and written address."
+        subtitle="Choose the district, local authority, and ward where the problem occurred."
       />
 
       {lookupError && <ErrorAlert message={lookupError} />}
       {locationError && <ErrorAlert message={locationError} />}
       {formError && <ErrorAlert message={formError} />}
-      {successIssueNumber && (
-        <SuccessAlert
-          message={`Complaint ${successIssueNumber} was submitted successfully.`}
-        />
-      )}
+      {successMessage && <SuccessAlert message={successMessage} />}
 
       <Card className="ct-report-form-card">
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -235,13 +241,16 @@ export default function ResidentReportContent() {
             <FormField
               label="Category"
               htmlFor="issue-category"
-              hint="The responsible department and deadline are assigned automatically."
+              hint="Choose the issue type. If more than one authority handles it, you can select the responsible authority below."
               required
             >
               <SelectInput
                 id="issue-category"
                 value={categoryId}
-                onChange={(event) => setCategoryId(event.target.value)}
+                onChange={(event) => {
+                  setCategoryId(event.target.value);
+                  setDepartmentId("");
+                }}
                 disabled={lookupsLoading}
                 required
               >
@@ -256,20 +265,36 @@ export default function ResidentReportContent() {
               </SelectInput>
             </FormField>
 
-            <FormField label="Constituency" htmlFor="issue-constituency" required>
+            {categoryAuthorities.length > 1 && (
+              <FormField label="Responsible Authority" htmlFor="issue-authority" required>
+                <SelectInput
+                  id="issue-authority"
+                  value={departmentId}
+                  onChange={(event) => setDepartmentId(event.target.value)}
+                  required
+                >
+                  <option value="">Select the responsible authority</option>
+                  {categoryAuthorities.map((department) => (
+                    <option key={department._id} value={department._id}>{department.name}</option>
+                  ))}
+                </SelectInput>
+              </FormField>
+            )}
+
+            <FormField label="District" htmlFor="issue-district" required>
               <SelectInput
-                id="issue-constituency"
-                value={constituencyId}
-                onChange={(event) => handleConstituencyChange(event.target.value)}
+                id="issue-district"
+                value={district}
+                onChange={(event) => handleDistrictChange(event.target.value)}
                 disabled={lookupsLoading}
                 required
               >
                 <option value="">
-                  {lookupsLoading ? "Loading constituencies..." : "Select a constituency"}
+                  {lookupsLoading ? "Loading districts..." : "Select a district"}
                 </option>
-                {constituencies.map((constituency) => (
-                  <option key={constituency._id} value={constituency._id}>
-                    {constituency.name} — {constituency.district}
+                {districts.map((districtOption) => (
+                  <option key={districtOption} value={districtOption}>
+                    {districtOption}
                   </option>
                 ))}
               </SelectInput>
@@ -277,12 +302,17 @@ export default function ResidentReportContent() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Local Body" htmlFor="issue-localbody" required>
+            <FormField
+              label="Local Body"
+              htmlFor="issue-localbody"
+              hint="Select the municipality, corporation, or panchayat where the issue occurred."
+              required
+            >
               <SelectInput
                 id="issue-localbody"
                 value={localBodyId}
                 onChange={(event) => handleLocalBodyChange(event.target.value)}
-                disabled={!constituencyId || localBodiesLoading}
+                disabled={!district || localBodiesLoading}
                 required
               >
                 <option value="">
@@ -290,7 +320,7 @@ export default function ResidentReportContent() {
                 </option>
                 {localBodies.map((localBody) => (
                   <option key={localBody._id} value={localBody._id}>
-                    {localBody.name}
+                    {localBody.name} — {localBody.type}
                   </option>
                 ))}
               </SelectInput>
@@ -309,8 +339,9 @@ export default function ResidentReportContent() {
                 </option>
                 {areas.map((area) => (
                   <option key={area._id} value={area._id}>
-                    {area.name}
-                    {area.wardNumber ? ` (Ward ${area.wardNumber})` : ""}
+                    {area.name === `Ward ${area.wardNumber}`
+                      ? area.name
+                      : `Ward ${area.wardNumber} — ${area.name}`}
                   </option>
                 ))}
               </SelectInput>
@@ -347,7 +378,7 @@ export default function ResidentReportContent() {
                 localBodiesLoading ||
                 areasLoading ||
                 categories.length === 0 ||
-                constituencies.length === 0
+                districts.length === 0
               }
             >
               Submit Complaint
