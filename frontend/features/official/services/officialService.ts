@@ -10,6 +10,7 @@ import type {
 
 export interface OfficialDashboardStats {
   totalIssues: number;
+  pending: number;
   submitted: number;
   underReview: number;
   assigned: number;

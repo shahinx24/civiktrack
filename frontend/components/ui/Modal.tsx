@@ -1,6 +1,5 @@
 "use client";
 
-import "@/styles/components/modal.css";
 import React, { useEffect } from "react";
 
 interface ModalProps {

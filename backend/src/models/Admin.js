@@ -41,6 +41,11 @@ const adminSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+
+    tutorialCompletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

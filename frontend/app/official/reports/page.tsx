@@ -1,6 +1,5 @@
 "use client";
 
-import "@/styles/pages/workspace.css";
 import { useCallback, useState } from "react";
 import { Card, StatCard } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";

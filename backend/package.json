@@ -8,6 +8,7 @@
     "dev": "nodemon server.js",
     "seed:admin": "node src/scripts/seedAdmin.js",
     "seed:departments": "node src/scripts/seedDepartmentsAndCategories.js",
+    "migrate:road-department": "node src/scripts/migrateRoadDepartment.js",
     "migrate:categories": "node src/scripts/consolidateComplaintCategories.js",
     "migrate:phone-index": "node src/scripts/dropPhoneUniqueIndex.js",
     "migrate:remove-issue-coordinates": "node src/scripts/removeIssueCoordinates.js",

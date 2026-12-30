@@ -1,4 +1,3 @@
-import "@/styles/components/badge.css";
 import React from "react";
 import { formatStatusLabel } from "@/utils/formatters";
 

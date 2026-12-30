@@ -1,24 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import "@/styles/pages/workspace.css";
-import "@/styles/components/button.css";
 import Link from "next/link";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge, formatStatusLabel, statusBadgeVariant } from "@/components/ui/Badge";
 import { Card, StatCard } from "@/components/ui/Card";
 import { EmptyState, ErrorAlert, LoadingState } from "@/components/ui/StateBlocks";
-import { useAuth } from "@/features/auth/hooks/useAuth";
 import {
+  getAuthorizedDashboardStats,
   getAuthorizedIssues,
-  getAuthorizedResponsibilities,
   type AuthorizedIssue,
 } from "@/features/authorized/services/authorizedService";
 
 export default function AuthorizedDashboardPage() {
-  const { account } = useAuth();
-  const [assignedTotal, setAssignedTotal] = useState(0);
-  const [activeResponsibilities, setActiveResponsibilities] = useState(0);
+  const [stats, setStats] = useState<Awaited<ReturnType<typeof getAuthorizedDashboardStats>>["data"] | null>(null);
   const [recentIssues, setRecentIssues] = useState<AuthorizedIssue[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -27,13 +22,12 @@ export default function AuthorizedDashboardPage() {
     setLoading(true);
     setError("");
     try {
-      const [issueResponse, responsibilityResponse] = await Promise.all([
+      const [statsResponse, issueResponse] = await Promise.all([
+        getAuthorizedDashboardStats(),
         getAuthorizedIssues({ page: 1, limit: 5 }),
-        getAuthorizedResponsibilities({ status: "active", page: 1, limit: 1 }),
       ]);
-      setAssignedTotal(issueResponse.pagination.total);
+      setStats(statsResponse.data);
       setRecentIssues(issueResponse.data);
-      setActiveResponsibilities(responsibilityResponse.pagination.total);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Unable to load your personnel dashboard.");
     } finally {
@@ -50,15 +44,19 @@ export default function AuthorizedDashboardPage() {
     <div className="ct-workspace-section">
       <PageHeader
         title="Department Personnel Dashboard"
-        subtitle={`Welcome${account?.name ? `, ${account.name}` : ""}. Complaints are scoped to your approved assignments.`}
         actions={<Link href="/authorized/complaints" className="ct-btn ct-btn--primary ct-btn--md">View Assigned Complaints</Link>}
       />
       {error && <ErrorAlert message={error} onRetry={() => { void loadDashboard(); }} />}
       {loading ? <LoadingState message="Loading your assigned work..." /> : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <StatCard label="Assigned complaints" value={assignedTotal} sublabel="Current assignments" icon="▤" accent="blue" />
-            <StatCard label="Active responsibilities" value={activeResponsibilities} sublabel="Approved department scopes" icon="◈" accent="teal" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <StatCard label="Assigned complaints" value={stats?.total ?? 0} sublabel="Current and past assignments" accent="blue" />
+            <StatCard label="Pending" value={stats?.pending ?? 0} sublabel="Awaiting completion" accent="amber" />
+            <StatCard label="In progress" value={stats?.inProgress ?? 0} sublabel="Work underway" accent="blue" />
+            <StatCard label="Rejected" value={stats?.rejected ?? 0} sublabel="Not accepted reports" accent="red" />
+            <StatCard label="Resolved" value={stats?.resolved ?? 0} sublabel="Completed complaints" accent="teal" />
+            <StatCard label="Expired" value={stats?.expired ?? 0} sublabel="Past category deadline" accent="red" />
+            <StatCard label="Active responsibilities" value={stats?.activeResponsibilities ?? 0} sublabel="Approved department scopes" accent="teal" />
           </div>
           {recentIssues.length === 0 ? (
             <EmptyState title="No assigned complaints" description="Complaints assigned to your active responsibilities will appear here." />
@@ -74,6 +72,8 @@ export default function AuthorizedDashboardPage() {
                     <div>
                       <p className="text-xs font-semibold text-teal-700">{issue.issueNumber}</p>
                       <p className="mt-1 font-semibold text-[#173b57]">{issue.title}</p>
+                      <p className="mt-1 text-xs text-slate-600"><span className="font-semibold">Reported Location:</span> {issue.address?.trim() || "Location not provided"}</p>
+                      <p className="mt-1 text-xs text-slate-500">Ward: {typeof issue.areaId === "object" ? issue.areaId.name : "—"} · Local Body: {typeof issue.localBodyId === "object" ? issue.localBodyId.name : "—"}</p>
                     </div>
                     <Badge variant={statusBadgeVariant(issue.status)}>{formatStatusLabel(issue.status)}</Badge>
                   </li>

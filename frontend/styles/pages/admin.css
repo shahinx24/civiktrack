@@ -30,6 +30,12 @@
   font-size: 1rem;
 }
 
+@media (min-width: 1024px) {
+  .ct-telemetry-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .ct-telemetry-tile {
   border-radius: var(--ct-radius-md);
   padding: 0.75rem;

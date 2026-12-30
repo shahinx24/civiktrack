@@ -1,4 +1,3 @@
-import "@/styles/components/button.css";
 import React from "react";
 
 type ButtonVariant = "primary" | "navy" | "outline" | "soft" | "danger" | "ghost";

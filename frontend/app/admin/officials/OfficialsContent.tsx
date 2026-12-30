@@ -1,7 +1,5 @@
 "use client";
 
-import "@/styles/pages/workspace.css";
-import "@/styles/components/button.css";
 import { useCallback, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { FilterBar } from "@/components/common/FilterBar";

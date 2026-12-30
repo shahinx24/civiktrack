@@ -1,6 +1,5 @@
 "use client";
 
-import "@/styles/pages/workspace.css";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { FilterBar } from "@/components/common/FilterBar";
@@ -131,6 +130,14 @@ export default function ResidentIssuesContent() {
   };
 
   const issues = data?.data ?? [];
+  const rejectionUpdate = issueUpdates.find((update) => update.updateType === "rejection");
+  const rejectionReasonFromTimeline = rejectionUpdate?.description.startsWith("Rejection reason:")
+    ? rejectionUpdate.description.slice("Rejection reason:".length).trim()
+    : rejectionUpdate?.description.trim() && rejectionUpdate.description !== "No rejection reason was provided."
+      ? rejectionUpdate.description.trim()
+      : "";
+  const residentRejectionReason =
+    issueDetail?.data.rejectionReason?.trim() || rejectionReasonFromTimeline;
   const totalPages = Math.max(1, data?.totalPages ?? 1);
   return (
     <div className="ct-workspace-section">
@@ -272,6 +279,11 @@ export default function ResidentIssuesContent() {
                 Submitted {formatDateTime(issueDetail.data.submittedAt)} · Due{" "}
                 {formatDateTime(issueDetail.data.dueDate)}
               </p>
+              {issueDetail.data.status === "rejected" && (
+                <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                  Reason for rejection: {residentRejectionReason || "No rejection reason was provided."}
+                </p>
+              )}
               {issueDetail.data.resolutionNote && (
                 <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
                   Resolution: {issueDetail.data.resolutionNote}
@@ -320,7 +332,9 @@ export default function ResidentIssuesContent() {
                         </time>
                       </div>
                       <p className="mt-1 text-sm font-medium">
-                        {update.description}
+                        {update.updateType === "rejection"
+                          ? `Reason for rejection: ${residentRejectionReason || (update.description.startsWith("Rejection reason:") ? update.description.slice("Rejection reason:".length).trim() : "No rejection reason was provided.")}`
+                          : update.description}
                       </p>
                       {update.notes && (
                         <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">

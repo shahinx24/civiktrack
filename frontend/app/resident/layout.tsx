@@ -9,7 +9,6 @@ const RESIDENT_NAV: DashboardNavItem[] = [
   { label: "Dashboard", href: "/resident/dashboard", icon: "▦" },
   { label: "Report Problem", href: "/resident/report", icon: "＋" },
   { label: "My Complaints", href: "/resident/issues", icon: "▤" },
-  { label: "Notifications", href: "/resident/notifications", icon: "♧" },
   { label: "My Profile", href: "/resident/profile", icon: "○" },
 ];
 

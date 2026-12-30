@@ -1,4 +1,3 @@
-import "@/styles/layouts/public-shell.css";
 import Link from "next/link";
 
 export function PublicFooter() {

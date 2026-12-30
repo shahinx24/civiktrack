@@ -1,7 +1,5 @@
 "use client";
 
-import "@/styles/pages/admin.css";
-import "@/styles/components/state-blocks.css";
 import React, { useEffect, useState } from "react";
 import {
   Badge,

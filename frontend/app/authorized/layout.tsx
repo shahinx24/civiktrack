@@ -11,7 +11,6 @@ const AUTHORIZED_NAV: DashboardNavItem[] = [
   { label: "Dashboard", href: "/authorized/dashboard", icon: "▦" },
   { label: "Assigned Cases", href: "/authorized/complaints", icon: "▤" },
   { label: "Update History", href: "/authorized/history", icon: "◷" },
-  { label: "Notifications", href: "/authorized/notifications", icon: "♧" },
   { label: "Profile", href: "/authorized/profile", icon: "○" },
 ];
 
@@ -25,6 +24,7 @@ export default function AuthorizedLayout({
       <DashboardShell
         workspaceLabel="Department workspace"
         navItems={AUTHORIZED_NAV}
+        notificationRole="authorized"
       >
         {children}
       </DashboardShell>

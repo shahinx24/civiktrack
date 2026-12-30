@@ -1,4 +1,3 @@
-import "@/styles/components/card.css";
 import React from "react";
 
 interface CardProps {

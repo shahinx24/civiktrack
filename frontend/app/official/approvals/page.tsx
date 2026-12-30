@@ -1,6 +1,5 @@
 "use client";
 
-import "@/styles/pages/workspace.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { FilterBar } from "@/components/common/FilterBar";

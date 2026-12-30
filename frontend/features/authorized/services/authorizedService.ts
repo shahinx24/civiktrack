@@ -11,7 +11,7 @@ export interface AuthorizedIssue {
   departmentId: { _id: string; name: string } | string;
   areaId: { _id: string; name: string; wardNumber?: number } | string;
   localBodyId: { _id: string; name: string } | string;
-  address: string;
+  address?: string | null;
   submittedAt: string;
   dueDate?: string | null;
   resolutionNote?: string | null;
@@ -26,6 +26,16 @@ export interface AuthorizedResponsibility {
   areaIds: Array<{ _id: string; name: string; wardNumber?: number } | string>;
   categoryIds: Array<{ _id: string; name: string } | string>;
   status: string;
+}
+
+export interface AuthorizedDashboardStats {
+  total: number;
+  pending: number;
+  inProgress: number;
+  resolved: number;
+  rejected: number;
+  expired: number;
+  activeResponsibilities: number;
 }
 
 export interface AuthorizedTimelineUpdate {
@@ -76,6 +86,9 @@ export const getAuthorizedResponsibilities = (query: { page?: number; limit?: nu
       status: query.status,
     })}`
   );
+
+export const getAuthorizedDashboardStats = () =>
+  apiRequest<{ success: boolean; data: AuthorizedDashboardStats }>("/authorized/dashboard/stats");
 
 export const getAuthorizedIssues = (query: AuthorizedIssueQuery = {}) =>
   apiRequest<PageResponse<AuthorizedIssue[]>>(

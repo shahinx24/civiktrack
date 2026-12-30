@@ -448,6 +448,7 @@ export interface ResidentIssue {
   address: string;
   images: Array<{ url: string; publicId?: string }>;
   status: IssueStatus;
+  rejectionReason?: string | null;
   resolutionNote?: string | null;
   resolutionEvidence: Array<{ url: string; publicId?: string }>;
   submittedAt: string;

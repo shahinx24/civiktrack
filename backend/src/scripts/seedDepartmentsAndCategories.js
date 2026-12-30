@@ -4,6 +4,7 @@ const Category = require("../models/Category");
 const Issue = require("../models/Issue");
 const Responsibility = require("../models/Responsibility");
 const OfficialRequest = require("../models/OfficialRequest");
+const { migrateRoadDepartment } = require("./migrateRoadDepartment");
 
 const departmentData = [
   {
@@ -207,6 +208,7 @@ const seedDepartmentsAndCategories = async () => {
   try {
     await Department.init();
     await Category.init();
+    const roadDepartmentMigration = await migrateRoadDepartment();
     session = await mongoose.startSession();
 
     let summary;
@@ -270,10 +272,7 @@ const seedDepartmentsAndCategories = async () => {
               const existingDepartment = await Department.findById(category.departmentId)
                 .session(session)
                 .select("name");
-              const legacyRoadCategory =
-                categoryData.name === "Road Damage" &&
-                existingDepartment?.name === "Road Department";
-              if (!legacyRoadCategory) {
+              if (existingDepartment?.name !== "PWD") {
                 conflicts.push({
                   category: categoryData.name,
                   existingDepartmentId: String(category.departmentId),
@@ -326,6 +325,7 @@ const seedDepartmentsAndCategories = async () => {
         categoriesCreated,
         categoriesRetained,
         roadDamageDepartmentDeactivated,
+        roadDepartmentMigration,
       };
     });
 

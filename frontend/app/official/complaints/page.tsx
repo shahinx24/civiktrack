@@ -1,6 +1,5 @@
 "use client";
 
-import "@/styles/pages/workspace.css";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Badge, formatStatusLabel, statusBadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";

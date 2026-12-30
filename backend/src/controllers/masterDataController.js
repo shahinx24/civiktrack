@@ -54,12 +54,10 @@ const getConstituencies = async (req, res) => {
 
 const getDepartments = async (req, res) => {
   try {
-    // Road Department is a legacy duplicate of PWD in the registration choices.
-    // Keep the record for existing issue and responsibility references, while
-    // excluding it from the public department selector.
     const data = await Department.find({
       isActive: true,
       name: { $ne: "Road Department" },
+      code: { $ne: "ROAD" },
     })
       .select("name code")
       .sort({ name: 1 })

@@ -48,7 +48,7 @@ test("official dashboard aggregates only issues in the authenticated MLA local b
     await getOfficialDashboardStats({ user: { _id: "mla-user" } }, response);
     assert.equal(response.statusCode, 200);
     assert.deepEqual(response.payload.data, {
-      totalIssues: 0, submitted: 0, underReview: 0, underInspection: 0,
+      totalIssues: 0, pending: 0, submitted: 0, underReview: 0, underInspection: 0,
       assigned: 0,
       inProgress: 0, awaitingResources: 0, resolved: 0, rejected: 0,
       expired: 0, overdue: 0,

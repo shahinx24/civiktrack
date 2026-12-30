@@ -1,6 +1,5 @@
 "use client";
 
-import "@/styles/pages/auth.css";
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";

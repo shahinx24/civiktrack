@@ -353,6 +353,7 @@ test("issue submission creates an owned issue, initial timeline, notification, a
       String(responsibleUserId)
     );
     assert.equal(String(response.payload.data.reportedBy), String(residentId));
+    assert.equal(response.payload.data.address, "Main Road near the bus stop");
     assert.equal(String(response.payload.data.departmentId), String(departmentId));
     assert.equal(
       String(response.payload.data.localBodyId),
@@ -516,10 +517,10 @@ test("resident issue detail and timeline validate IDs and enforce ownership", as
   assert.equal(invalidUpdatesIdResponse.statusCode, 400);
 
   const originalFindOne = Issue.findOne;
-  const originalExists = Issue.exists;
   let detailFilter;
   let updatesFilter;
   let detailProjection;
+  let issueFindCount = 0;
   const detailQuery = {
     populate() {
       return this;
@@ -531,12 +532,9 @@ test("resident issue detail and timeline validate IDs and enforce ownership", as
     },
   };
   Issue.findOne = (filter) => {
-    detailFilter = filter;
+    if (issueFindCount++ === 0) detailFilter = filter;
+    else updatesFilter = filter;
     return detailQuery;
-  };
-  Issue.exists = async (filter) => {
-    updatesFilter = filter;
-    return null;
   };
 
   try {
@@ -560,7 +558,96 @@ test("resident issue detail and timeline validate IDs and enforce ownership", as
     assert.equal(String(updatesFilter.reportedBy), userId);
   } finally {
     Issue.findOne = originalFindOne;
-    Issue.exists = originalExists;
+  }
+});
+
+test("resident timeline includes rejection reason without exposing private updates", async () => {
+  const userId = "507f1f77bcf86cd799439012";
+  const issueId = "507f1f77bcf86cd799439011";
+  let issueFilter;
+  let updateFilter;
+  const originalFindOne = Issue.findOne;
+  const originalUpdateFind = IssueUpdate.find;
+  Issue.findOne = (filter) => {
+    issueFilter = filter;
+    return {
+      select() { return this; },
+      lean: async () => ({ status: "rejected", rejectionReason: "Duplicate report" }),
+    };
+  };
+  IssueUpdate.find = (filter) => {
+    updateFilter = filter;
+    return {
+      populate() { return this; },
+      sort() { return this; },
+      lean: async () => [{ updateType: "rejection", status: "rejected", description: "Complaint status changed to rejected." }],
+    };
+  };
+  try {
+    const res = createResponse();
+    await getMyIssueUpdates({ params: { id: issueId }, user: { _id: userId } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(String(issueFilter.reportedBy), userId);
+    assert.deepEqual(updateFilter, { issueId, isPublic: true });
+    assert.equal(res.payload.data[0].description, "Rejection reason: Duplicate report");
+  } finally {
+    Issue.findOne = originalFindOne;
+    IssueUpdate.find = originalUpdateFind;
+  }
+});
+
+test("resident complaint details return the saved rejection reason to its owner", async () => {
+  const originalFindOne = Issue.findOne;
+  let filter;
+  const issue = {
+    _id: "507f1f77bcf86cd799439011",
+    status: "rejected",
+    rejectionReason: "Duplicate report",
+  };
+  Issue.findOne = (query) => {
+    filter = query;
+    return {
+      select() { return this; },
+      populate() { return this; },
+      lean: async () => issue,
+    };
+  };
+  try {
+    const res = createResponse();
+    await getMyIssueById({
+      params: { id: issue._id },
+      user: { _id: "507f1f77bcf86cd799439012" },
+    }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(String(filter.reportedBy), "507f1f77bcf86cd799439012");
+    assert.equal(res.payload.data.rejectionReason, "Duplicate report");
+  } finally {
+    Issue.findOne = originalFindOne;
+  }
+});
+
+test("resident timeline uses the missing-reason fallback for older rejected complaints", async () => {
+  const originalFindOne = Issue.findOne;
+  const originalUpdateFind = IssueUpdate.find;
+  Issue.findOne = () => ({
+    select() { return this; },
+    lean: async () => ({ status: "rejected", rejectionReason: null }),
+  });
+  IssueUpdate.find = () => ({
+    populate() { return this; },
+    sort() { return this; },
+    lean: async () => [{ updateType: "rejection", status: "rejected", description: "Complaint status changed to rejected." }],
+  });
+  try {
+    const res = createResponse();
+    await getMyIssueUpdates({
+      params: { id: "507f1f77bcf86cd799439011" },
+      user: { _id: "507f1f77bcf86cd799439012" },
+    }, res);
+    assert.equal(res.payload.data[0].description, "No rejection reason was provided.");
+  } finally {
+    Issue.findOne = originalFindOne;
+    IssueUpdate.find = originalUpdateFind;
   }
 });
 

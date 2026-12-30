@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import "@/styles/pages/workspace.css";
 import { FilterBar } from "@/components/common/FilterBar";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { FormField, SelectInput, TextArea, TextInput } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { EmptyState, ErrorAlert, LoadingState, SuccessAlert } from "@/components/ui/StateBlocks";
 import {
   getAuthorizedIssues,
@@ -28,6 +28,7 @@ const STATUS_LABELS: Record<IssueStatus, string> = {
   expired: "Expired",
   reopened: "Reopened",
 };
+const reportedLocation = (address?: string | null) => address?.trim() || "Location not provided";
 
 const refName = (ref: { name: string } | string | null | undefined) =>
   typeof ref === "object" && ref ? ref.name : "—";
@@ -52,6 +53,8 @@ export default function AuthorizedComplaintsPage() {
   const [resolutionIssue, setResolutionIssue] = useState<AuthorizedIssue | null>(null);
   const [resolutionNote, setResolutionNote] = useState("");
   const [resolutionError, setResolutionError] = useState("");
+  const [rejectionIssue, setRejectionIssue] = useState<AuthorizedIssue | null>(null);
+  const [rejectionReason, setRejectionReason] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
   const loadIssues = useCallback(async () => {
@@ -97,21 +100,51 @@ export default function AuthorizedComplaintsPage() {
       setResolutionError("");
       return;
     }
-    let extra: { rejectionReason?: string; resolutionNote?: string } = {};
     if (nextStatus === "rejected") {
-      const rejectionReason = window.prompt("Enter the reason for rejecting this complaint:")?.trim();
-      if (!rejectionReason) return;
-      extra = { rejectionReason };
+      setRejectionIssue(issue);
+      setRejectionReason("");
+      setError("");
+      return;
     }
     setPendingId(issue._id);
     setError("");
     setSuccessMessage("");
     try {
-      await updateAuthorizedIssueStatus(issue._id, { status: nextStatus, ...extra });
+      await updateAuthorizedIssueStatus(issue._id, { status: nextStatus });
       setSuccessMessage(`Complaint ${issue.issueNumber} was updated.`);
       await loadIssues();
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : "Failed to update complaint status.");
+    } finally {
+      setPendingId("");
+    }
+  };
+
+  const closeRejectionModal = () => {
+    if (pendingId) return;
+    setRejectionIssue(null);
+    setRejectionReason("");
+  };
+
+  const confirmRejection = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const reason = rejectionReason.trim();
+    if (!rejectionIssue || !reason || reason.length > 500) return;
+
+    setPendingId(rejectionIssue._id);
+    setError("");
+    setSuccessMessage("");
+    try {
+      await updateAuthorizedIssueStatus(rejectionIssue._id, {
+        status: "rejected",
+        rejectionReason: reason,
+      });
+      setSuccessMessage(`Problem ${rejectionIssue.issueNumber} was rejected.`);
+      setRejectionIssue(null);
+      setRejectionReason("");
+      await loadIssues();
+    } catch (rejectError) {
+      setError(rejectError instanceof Error ? rejectError.message : "Failed to reject problem.");
     } finally {
       setPendingId("");
     }
@@ -188,7 +221,11 @@ export default function AuthorizedComplaintsPage() {
                 <Badge variant={issue.status === "resolved" ? "teal" : issue.status === "rejected" || issue.status === "expired" ? "red" : "blue"}>{STATUS_LABELS[issue.status]}</Badge>
               </div>
               <p className="mt-3 text-sm text-slate-600">{issue.description}</p>
-              <p className="mt-2 text-xs text-slate-500">{refName(issue.areaId)} · {refName(issue.localBodyId)} · Due {issue.dueDate ? new Date(issue.dueDate).toLocaleDateString() : "not set"}</p>
+              <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Reported Location</p>
+                <p className="mt-1 text-sm text-slate-800">{reportedLocation(issue.address)}</p>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">Ward: {refName(issue.areaId)} · Local Body: {refName(issue.localBodyId)} · Due {issue.dueDate ? new Date(issue.dueDate).toLocaleDateString() : "not set"}</p>
               {issue.rejectionReason && <p className="mt-2 text-sm text-red-700">Rejection reason: {issue.rejectionReason}</p>}
               {issue.resolutionNote && <p className="mt-2 text-sm text-emerald-700">Resolution: {issue.resolutionNote}</p>}
               {!["resolved", "rejected", "expired"].includes(issue.status) && (
@@ -242,6 +279,35 @@ export default function AuthorizedComplaintsPage() {
           </section>
         </div>
       )}
+      <Modal
+        open={Boolean(rejectionIssue)}
+        onClose={closeRejectionModal}
+        title="Reject Problem"
+        subtitle={rejectionIssue?.title}
+      >
+        <form className="space-y-5 p-5 sm:p-6" onSubmit={(event) => void confirmRejection(event)}>
+          <FormField label="Reason for rejection" htmlFor="complaint-rejection-reason" required>
+            <TextArea
+              id="complaint-rejection-reason"
+              value={rejectionReason}
+              onChange={(event) => setRejectionReason(event.target.value)}
+              maxLength={500}
+              rows={4}
+              placeholder="Explain why this problem is being rejected..."
+              required
+              autoFocus
+            />
+          </FormField>
+          <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
+            <Button type="button" variant="outline" disabled={Boolean(pendingId)} onClick={closeRejectionModal}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" loading={pendingId === rejectionIssue?._id} disabled={!rejectionReason.trim() || rejectionReason.trim().length > 500 || Boolean(pendingId)}>
+              Reject Problem
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

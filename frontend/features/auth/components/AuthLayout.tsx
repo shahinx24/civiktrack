@@ -1,5 +1,4 @@
 import "@/styles/pages/auth.css";
-import "@/styles/pages/home.css";
 import React from "react";
 import Link from "next/link";
 import { PublicHeader } from "@/components/layout/PublicHeader";

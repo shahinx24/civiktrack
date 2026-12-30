@@ -1,4 +1,3 @@
-import "@/styles/components/state-blocks.css";
 import React from "react";
 
 interface PageHeaderProps {

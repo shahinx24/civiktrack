@@ -1,4 +1,3 @@
-import "@/styles/components/table.css";
 import React from "react";
 import { Button } from "./Button";
 import { Card } from "./Card";

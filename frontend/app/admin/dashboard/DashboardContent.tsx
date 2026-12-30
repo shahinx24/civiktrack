@@ -1,7 +1,5 @@
 "use client";
 
-import "@/styles/pages/admin.css";
-import "@/styles/pages/workspace.css";
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -53,7 +51,6 @@ export default function AdminDashboardContent() {
     <div className="ct-workspace-section">
       <PageHeader
         title="Admin Dashboard"
-        subtitle="Live platform overview, official accounts, and MLA registration approvals."
         actions={
           <Button
             variant="outline"
@@ -168,15 +165,7 @@ export default function AdminDashboardContent() {
 
             <Card className="ct-summary-card">
               <div className="ct-summary-card__head">
-                <div>
-                  <h2 className="ct-summary-card__title">
-                    Platform Issue Telemetry
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Read-only complaint summary across Kerala.
-                  </p>
-                </div>
-                <Badge variant="slate">Read-only</Badge>
+                <h2 className="ct-summary-card__title">Platform Issue Telemetry</h2>
               </div>
 
               <div className="ct-telemetry-grid">
@@ -197,10 +186,12 @@ export default function AdminDashboardContent() {
                   </p>
                 </div>
                 <div className="ct-telemetry-tile ct-telemetry-tile--red">
-                  <p className="text-xs opacity-80">Expired / Rejected</p>
-                  <p className="ct-telemetry-tile__val">
-                    {stats.issues.expired + stats.issues.rejected}
-                  </p>
+                  <p className="text-xs opacity-80">Rejected</p>
+                  <p className="ct-telemetry-tile__val">{stats.issues.rejected}</p>
+                </div>
+                <div className="ct-telemetry-tile ct-telemetry-tile--red">
+                  <p className="text-xs opacity-80">Expired</p>
+                  <p className="ct-telemetry-tile__val">{stats.issues.expired}</p>
                 </div>
               </div>
 
@@ -222,9 +213,6 @@ export default function AdminDashboardContent() {
                 </div>
               )}
 
-              <p className="mt-4 text-sm text-slate-600">
-                Per CivicTrack governance rules, Platform Admin monitors aggregate telemetry and does not directly handle resident complaints.
-              </p>
             </Card>
           </div>
 

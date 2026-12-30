@@ -1,7 +1,6 @@
 "use client";
 
 import "@/styles/pages/home.css";
-import "@/styles/components/button.css";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";

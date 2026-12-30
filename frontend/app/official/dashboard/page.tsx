@@ -1,7 +1,5 @@
 "use client";
 
-import "@/styles/pages/workspace.css";
-import "@/styles/components/button.css";
 import { useCallback } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -16,11 +14,9 @@ import {
   getOfficialIssues,
   type OfficialIssueItem,
 } from "@/features/official/services/officialService";
-import { useAuth } from "@/features/auth/hooks/useAuth";
 import { formatDate, getPopulatedName } from "@/utils/formatters";
 
 export default function OfficialDashboardPage() {
-  const { account } = useAuth();
   const fetchDashboard = useCallback(async () => {
     const [stats, issues] = await Promise.all([
       getOfficialDashboardStats(),
@@ -48,7 +44,6 @@ export default function OfficialDashboardPage() {
     <div className="ct-workspace-section">
       <PageHeader
         title="Constituency Overview"
-        subtitle={`Welcome${account?.name ? `, ${account.name}` : ""}. Monitor complaints, overdue cases, and personnel requests in your constituency.`}
         actions={<><Button variant="outline" size="sm" onClick={refresh} disabled={loading}>Refresh</Button><Link href="/official/approvals" className="ct-btn ct-btn--outline ct-btn--sm">Personnel Requests</Link><Link href="/official/complaints" className="ct-btn ct-btn--primary ct-btn--sm">Monitor Complaints →</Link></>}
       />
 
@@ -57,15 +52,16 @@ export default function OfficialDashboardPage() {
 
       {data && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            <StatCard label="Constituency Issues" value={data.stats.totalIssues} sublabel="Total reported" icon="▤" accent="blue" />
-            <StatCard label="Assigned" value={data.stats.assigned} sublabel="With active personnel" icon="✓" accent="purple" />
-            <StatCard label="Resolved" value={data.stats.resolved} sublabel="Completed cases" icon="✓" accent="teal" />
-            <StatCard label="In Progress" value={data.stats.inProgress} sublabel="Active department work" icon="◷" accent="amber" />
-            <StatCard label="Expired" value={data.stats.expired} sublabel="Past resolution deadline" icon="!" accent="red" />
-            <StatCard label="Overdue" value={data.stats.overdue} sublabel="Unresolved past due date" icon="!" accent="red" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <StatCard label="Total complaints" value={data.stats.totalIssues} sublabel="In your constituency" accent="blue" />
+            <StatCard label="Pending" value={data.stats.pending} sublabel="Awaiting completion" accent="amber" />
+            <StatCard label="Assigned" value={data.stats.assigned} sublabel="With active personnel" accent="purple" />
+            <StatCard label="In progress" value={data.stats.inProgress} sublabel="Active department work" accent="amber" />
+            <StatCard label="Resolved" value={data.stats.resolved} sublabel="Completed cases" accent="teal" />
+            <StatCard label="Rejected" value={data.stats.rejected} sublabel="Not accepted reports" accent="red" />
+            <StatCard label="Expired" value={data.stats.expired} sublabel="Past resolution deadline" accent="red" />
+            <StatCard label="Overdue" value={data.stats.overdue} sublabel="Unresolved past due date" accent="red" />
           </div>
-
           {data.issues.length ? (
             <DataTable
               title="Recent constituency complaints"
@@ -80,14 +76,6 @@ export default function OfficialDashboardPage() {
         </>
       )}
 
-      <Card className="ct-summary-card">
-        <div className="ct-summary-card__head"><h2 className="ct-summary-card__title">MLA Authority Scope</h2><Badge variant="purple">Authorized Official</Badge></div>
-        <ul className="ct-policy-list">
-          <li className="ct-policy-item">Approve or reject authorized personnel requests within your assigned jurisdiction.</li>
-          <li className="ct-policy-item">Monitor overdue and expired complaints and authorize reopening where justified.</li>
-          <li className="ct-policy-item">Platform-level administration remains restricted to Admin.</li>
-        </ul>
-      </Card>
     </div>
   );
 }

@@ -10,7 +10,6 @@ import {
 const OFFICIAL_NAV: DashboardNavItem[] = [
   { label: "Dashboard", href: "/official/dashboard", icon: "▦" },
   { label: "Complaints", href: "/official/complaints", icon: "▤" },
-  { label: "Notifications", href: "/official/notifications", icon: "♧" },
   { label: "Personnel Approvals", href: "/official/approvals", icon: "✓" },
   { label: "Personnel", href: "/official/personnel", icon: "♙" },
   { label: "Constituency Reports", href: "/official/reports", icon: "▥" },

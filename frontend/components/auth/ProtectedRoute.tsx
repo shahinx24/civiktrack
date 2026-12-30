@@ -1,7 +1,5 @@
 "use client";
 
-import "@/styles/layouts/dashboard.css";
-import "@/styles/components/button.css";
 import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/hooks/useAuth";

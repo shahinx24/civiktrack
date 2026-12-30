@@ -1,6 +1,5 @@
 "use client";
 
-import "@/styles/components/input.css";
 import React, { useState } from "react";
 
 interface FormFieldProps {

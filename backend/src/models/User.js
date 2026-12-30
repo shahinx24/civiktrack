@@ -99,6 +99,11 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+    tutorialCompletedAt: {
+      type: Date,
+      default: null,
+    },
+
     localBodyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "LocalBody",

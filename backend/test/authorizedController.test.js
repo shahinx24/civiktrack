@@ -13,6 +13,7 @@ const User = require("../src/models/User");
 const authorizedRoutes = require("../src/routes/authorizedRoutes");
 const {
   getResponsibilities,
+  getAuthorizedDashboardStats,
   getAuthorizedIssues,
   getAuthorizedUpdates,
   updateAssignedIssueStatus,
@@ -90,14 +91,50 @@ test("responsibilities are queried only for the authenticated personnel account"
   });
 });
 
+test("personnel dashboard statistics use only the authenticated user's complaint assignments", async () => {
+  const userId = "507f1f77bcf86cd799439011";
+  let assignmentFilter;
+  let issuePipeline;
+  let responsibilityFilter;
+  await withStubs([
+    [IssueAssignment, "distinct", async (_field, filter) => { assignmentFilter = filter; return ["issue-1", "issue-2", "issue-3", "issue-4", "issue-5"]; }],
+    [Issue, "aggregate", async (pipeline) => { issuePipeline = pipeline; return [
+      { _id: "submitted", count: 1 },
+      { _id: "under_review", count: 1 },
+      { _id: "in_progress", count: 1 },
+      { _id: "rejected", count: 1 },
+      { _id: "resolved", count: 1 },
+    ]; }],
+    [Responsibility, "countDocuments", async (filter) => { responsibilityFilter = filter; return 2; }],
+  ], async () => {
+    const res = response();
+    await getAuthorizedDashboardStats({ user: { _id: userId } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(assignmentFilter, { assignedTo: userId });
+    assert.deepEqual(issuePipeline[0].$match._id.$in, ["issue-1", "issue-2", "issue-3", "issue-4", "issue-5"]);
+    assert.deepEqual(responsibilityFilter, { responsibleUserId: userId, status: "active" });
+    assert.deepEqual(res.payload.data, {
+      total: 5,
+      pending: 2,
+      inProgress: 1,
+      resolved: 1,
+      rejected: 1,
+      expired: 0,
+      activeResponsibilities: 2,
+    });
+  });
+});
+
 test("assigned issue listing scopes by IssueAssignment assignedTo and supports filters", async () => {
   const userId = "507f1f77bcf86cd799439011";
   const assignedIds = ["507f1f77bcf86cd799439012"];
   let assignmentFilter;
   let issueFilter;
+  let issueProjection;
   const query = {
-    select() { return this; }, populate() { return this; }, sort() { return this; },
-    skip() { return this; }, limit() { return this; }, lean: async () => [],
+    select(value) { issueProjection = value; return this; }, populate() { return this; }, sort() { return this; },
+    skip() { return this; }, limit() { return this; },
+    lean: async () => [{ _id: assignedIds[0], address: "Main Road near the bus stop" }],
   };
   await withStubs([
     [IssueAssignment, "distinct", async (_field, filter) => { assignmentFilter = filter; return assignedIds; }],
@@ -116,6 +153,8 @@ test("assigned issue listing scopes by IssueAssignment assignedTo and supports f
     assert.equal(issueFilter.status, "submitted");
     assert.equal(issueFilter.categoryId, "507f1f77bcf86cd799439013");
     assert.ok(issueFilter.$or.some((part) => part.title));
+    assert.equal(issueProjection, "-coordinates -latitude -longitude");
+    assert.equal(res.payload.data[0].address, "Main Road near the bus stop");
   });
 });
 
@@ -237,4 +276,82 @@ test("status updates reject invalid transitions and complaints not assigned to t
       assert.equal(res.payload.success, false);
     });
   }
+});
+
+test("rejecting an assigned complaint saves and publishes the required reason", async () => {
+  const userId = "507f1f77bcf86cd799439011";
+  const issueId = "507f1f77bcf86cd799439012";
+  const issue = {
+    _id: issueId,
+    issueNumber: "CT-REJECT-1",
+    status: "under_review",
+    reportedBy: "507f1f77bcf86cd799439013",
+    async save() {},
+  };
+  const assignment = { status: "accepted", async save() {} };
+  const writes = { updates: [], notifications: [] };
+  const session = { withTransaction: async (fn) => fn(), endSession: async () => {} };
+  const query = (value) => ({ session: async () => value });
+  await withStubs([
+    [mongoose, "startSession", async () => session],
+    [IssueAssignment, "findOne", () => query(assignment)],
+    [Issue, "findById", () => query(issue)],
+    [IssueUpdate, "create", async (docs) => { writes.updates.push(...docs); }],
+    [Notification, "create", async (docs) => { writes.notifications.push(...docs); }],
+    [AuditLog, "create", async () => {}],
+  ], async () => {
+    const res = response();
+    await updateAssignedIssueStatus({
+      params: { id: issueId },
+      body: { status: "rejected", rejectionReason: "Duplicate report" },
+      user: { _id: userId },
+      get: () => "test",
+    }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.payload.data.rejectionReason, "Duplicate report");
+    assert.equal(issue.status, "rejected");
+    assert.equal(assignment.rejectionReason, "Duplicate report");
+    assert.equal(writes.updates[0].notes, undefined);
+    assert.equal(writes.updates[0].description, "Rejection reason: Duplicate report");
+    assert.equal(writes.updates[0].isPublic, true);
+    assert.equal(writes.notifications[0].type, "issue_rejected");
+    assert.equal(writes.notifications[0].recipientId, issue.reportedBy);
+  });
+});
+
+test("rejecting an assigned complaint rejects a missing reason and reports save failures", async () => {
+  const issueId = "507f1f77bcf86cd799439012";
+  const userId = "507f1f77bcf86cd799439011";
+  const session = { withTransaction: async (fn) => fn(), endSession: async () => {} };
+  const query = (value) => ({ session: async () => value });
+  const assignment = { status: "accepted", async save() {} };
+  const issue = { _id: issueId, status: "under_review", async save() { throw new Error("database write failed"); } };
+
+  await withStubs([
+    [mongoose, "startSession", async () => session],
+    [IssueAssignment, "findOne", () => query(assignment)],
+    [Issue, "findById", () => query(issue)],
+  ], async () => {
+    const res = response();
+    await updateAssignedIssueStatus({
+      params: { id: issueId }, body: { status: "rejected", rejectionReason: "   " },
+      user: { _id: userId }, get: () => "test",
+    }, res);
+    assert.equal(res.statusCode, 400);
+    assert.match(res.payload.message, /rejection reason/i);
+  });
+
+  await withStubs([
+    [mongoose, "startSession", async () => session],
+    [IssueAssignment, "findOne", () => query(assignment)],
+    [Issue, "findById", () => query(issue)],
+  ], async () => {
+    const res = response();
+    await updateAssignedIssueStatus({
+      params: { id: issueId }, body: { status: "rejected", rejectionReason: "Valid reason" },
+      user: { _id: userId }, get: () => "test",
+    }, res);
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.payload.success, false);
+  });
 });

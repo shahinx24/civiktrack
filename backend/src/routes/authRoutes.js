@@ -10,6 +10,7 @@ const {
   verifyRegistration,
 } = require("../controllers/verificationController");
 const { protect } = require("../middleware/authMiddleware");
+const { getTutorialStatus, completeTutorial } = require("../controllers/onboardingController");
 
 const router = express.Router();
 
@@ -21,6 +22,8 @@ router.post("/login", login);
 
 router.get("/me", protect, getMyProfile);
 router.put("/profile", protect, updateMyProfile);
+router.get("/tutorial", protect, getTutorialStatus);
+router.patch("/tutorial", protect, completeTutorial);
 router.post("/verification/send", sendVerificationCode);
 router.post("/verification/resend", sendVerificationCode);
 router.post("/verification/verify", verifyRegistration);

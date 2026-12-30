@@ -147,6 +147,14 @@ const populateResourceQuery = (query, resource) => {
 };
 
 const validateActiveReferences = async (resourceName, record, session) => {
+  if (
+    resourceName === "departments" &&
+    (String(record.name || "").trim().toLowerCase() === "road department" ||
+      String(record.code || "").trim().toUpperCase() === "ROAD")
+  ) {
+    throw createHttpError(400, "Road responsibilities are handled by PWD.");
+  }
+
   if (!record.isActive) return;
 
   if (resourceName === "areas") {

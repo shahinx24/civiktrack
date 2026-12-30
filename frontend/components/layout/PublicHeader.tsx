@@ -1,7 +1,5 @@
 "use client";
 
-import "@/styles/layouts/public-shell.css";
-import "@/styles/components/button.css";
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";

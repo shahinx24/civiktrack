@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import "@/styles/pages/workspace.css";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge, formatStatusLabel, statusBadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -55,13 +54,17 @@ export default function AuthorizedHistoryPage() {
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-teal-700">{complaint.issueNumber} · {refName(complaint.categoryId)}</p>
                     <h2 className="mt-1 text-base font-bold text-[#173b57]">{complaint.title}</h2>
-                    <p className="mt-1 text-xs text-slate-500">{refName(complaint.areaId)} · {refName(complaint.localBodyId)} · {complaint.timeline.length} timeline actions</p>
+                    <p className="mt-1 text-xs text-slate-500">Ward: {refName(complaint.areaId)} · Local Body: {refName(complaint.localBodyId)} · {complaint.timeline.length} timeline actions</p>
                   </div>
                   <Badge variant={statusBadgeVariant(complaint.status)}>{formatStatusLabel(complaint.status)}</Badge>
                 </div>
               </summary>
               <div className="border-t border-slate-100 px-5 py-4">
                 <p className="mb-4 text-sm text-slate-600">{complaint.description}</p>
+                <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Reported Location</p>
+                  <p className="mt-1 text-sm text-slate-800">{complaint.address?.trim() || "Location not provided"}</p>
+                </div>
                 {complaint.resolutionNote && <p className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800"><strong>Resolution:</strong> {complaint.resolutionNote}</p>}
                 <ol className="space-y-4 border-l-2 border-teal-100 pl-4">
                   {complaint.timeline.map((update) => {

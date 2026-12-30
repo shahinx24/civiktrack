@@ -33,10 +33,10 @@ test("registration department lookup returns active Department records only", as
       select() { return this; },
       sort() { return this; },
       lean: async () => [
-        { _id: "507f1f77bcf86cd799439011", name: "PWD", code: "1" },
-        { _id: "507f1f77bcf86cd799439012", name: "Road Department", code: "ROAD" },
-        { _id: "507f1f77bcf86cd799439013", name: "Electrical Department", code: "ELECTRICAL" },
-      ].filter((department) => department.name !== departmentFilter.name.$ne),
+        { _id: "507f1f77bcf86cd799439011", name: "PWD", code: "1", isActive: true },
+        { _id: "507f1f77bcf86cd799439012", name: "Road Department", code: "ROAD", isActive: true },
+        { _id: "507f1f77bcf86cd799439013", name: "Electrical Department", code: "ELECTRICAL", isActive: true },
+      ].filter((department) => department.isActive && department.name !== departmentFilter.name.$ne && department.code !== departmentFilter.code.$ne),
     };
   };
   try {
@@ -46,6 +46,7 @@ test("registration department lookup returns active Department records only", as
     assert.deepEqual(departmentFilter, {
       isActive: true,
       name: { $ne: "Road Department" },
+      code: { $ne: "ROAD" },
     });
     assert.deepEqual(response.payload.data.map(({ name }) => name), ["PWD", "Electrical Department"]);
   } finally {

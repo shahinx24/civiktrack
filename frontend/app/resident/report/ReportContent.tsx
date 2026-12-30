@@ -1,6 +1,5 @@
 "use client";
 
-import "@/styles/pages/workspace.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -43,6 +42,9 @@ export default function ResidentReportContent() {
     ? [selectedCategory.departmentId, ...(selectedCategory.sharedDepartmentIds ?? [])]
         .filter((department): department is { _id: string; name: string } =>
           Boolean(department && typeof department === "object" && "_id" in department && "name" in department)
+        )
+        .filter((department, index, departments) =>
+          departments.findIndex((candidate) => candidate._id === department._id) === index
         )
     : [];
   const [districts, setDistricts] = useState<string[]>([]);

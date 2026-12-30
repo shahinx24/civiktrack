@@ -286,6 +286,15 @@ const getOfficialDashboardStats = async (req, res) => {
         $group: {
           _id: null,
           totalIssues: { $sum: 1 },
+          pending: {
+            $sum: {
+              $cond: [
+                { $in: ["$status", ["submitted", "under_review", "under_inspection", "awaiting_resources", "reopened"]] },
+                1,
+                0,
+              ],
+            },
+          },
           assigned: { $sum: { $cond: [{ $gt: [{ $size: "$activeAssignments" }, 0] }, 1, 0] } },
           submitted: { $sum: { $cond: [{ $eq: ["$status", "submitted"] }, 1, 0] } },
           underReview: { $sum: { $cond: [{ $eq: ["$status", "under_review"] }, 1, 0] } },
@@ -318,6 +327,7 @@ const getOfficialDashboardStats = async (req, res) => {
       success: true,
       data: {
         totalIssues: stats.totalIssues || 0,
+        pending: stats.pending || 0,
         assigned: stats.assigned || 0,
         submitted: stats.submitted || 0,
         underReview: stats.underReview || 0,

@@ -546,10 +546,12 @@ const getMyIssueById = async (req, res) => {
 const getMyIssueUpdates = async (req, res) => {
   try {
     validateObjectId(req.params.id, "issue ID");
-    const issue = await Issue.exists({
+    const issue = await Issue.findOne({
       _id: req.params.id,
       reportedBy: req.user._id,
-    });
+    })
+      .select("status rejectionReason")
+      .lean();
     if (!issue) {
       return res.status(404).json({
         success: false,
@@ -557,13 +559,29 @@ const getMyIssueUpdates = async (req, res) => {
       });
     }
 
-    const data = await IssueUpdate.find({
+    const updates = await IssueUpdate.find({
       issueId: req.params.id,
       isPublic: true,
     })
       .populate("updatedBy", "name role")
       .sort({ createdAt: 1, _id: 1 })
       .lean();
+    const data = updates.map((update) => {
+      if (update.updateType !== "rejection") return update;
+      const reasonPrefix = "Rejection reason:";
+      if (update.description?.startsWith(reasonPrefix) && update.description.slice(reasonPrefix.length).trim()) {
+        return update;
+      }
+      if (update.description?.trim() && !/^Complaint status changed to rejected\.?$/i.test(update.description.trim())) {
+        return update;
+      }
+      return {
+        ...update,
+        description: issue.rejectionReason
+          ? `${reasonPrefix} ${issue.rejectionReason}`
+          : "No rejection reason was provided.",
+      };
+    });
     return res.status(200).json({
       success: true,
       count: data.length,

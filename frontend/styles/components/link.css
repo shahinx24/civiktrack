@@ -1,0 +1,11 @@
+.ct-auth-link {
+  font-weight: 600;
+  color: var(--ct-teal);
+  text-decoration: underline;
+  text-decoration-color: var(--ct-teal-border);
+  text-underline-offset: 0.18em;
+}
+
+.ct-auth-link:hover {
+  text-decoration: underline;
+}

@@ -75,6 +75,36 @@ const getResponsibilities = async (req, res) => {
   }
 };
 
+const getAuthorizedDashboardStats = async (req, res) => {
+  try {
+    const [issueIds, activeResponsibilities] = await Promise.all([
+      IssueAssignment.distinct("issueId", { assignedTo: req.user._id }),
+      Responsibility.countDocuments({ responsibleUserId: req.user._id, status: "active" }),
+    ]);
+    const counts = await Issue.aggregate([
+      { $match: { _id: { $in: issueIds } } },
+      { $group: { _id: "$status", count: { $sum: 1 } } },
+    ]);
+    const statusCounts = Object.fromEntries(counts.map(({ _id, count }) => [_id, count]));
+    const pending = ["submitted", "under_review", "under_inspection", "awaiting_resources", "reopened"]
+      .reduce((total, status) => total + (statusCounts[status] || 0), 0);
+    return res.status(200).json({
+      success: true,
+      data: {
+        total: Object.values(statusCounts).reduce((total, count) => total + count, 0),
+        pending,
+        inProgress: statusCounts.in_progress || 0,
+        resolved: statusCounts.resolved || 0,
+        rejected: statusCounts.rejected || 0,
+        expired: statusCounts.expired || 0,
+        activeResponsibilities,
+      },
+    });
+  } catch (error) {
+    return fail(error, res, "Get Authorized Dashboard Stats");
+  }
+};
+
 const getAuthorizedIssues = async (req, res) => {
   try {
     const { status, categoryId, areaId, search } = req.query;
@@ -258,7 +288,9 @@ const updateAssignedIssueStatus = async (req, res) => {
       issue.status = body.status;
       await issue.save({ session });
       await assignment.save({ session });
-      const updateDescription = description || `Complaint status changed to ${body.status.replaceAll("_", " ")}.`;
+      const updateDescription = body.status === "rejected"
+        ? `Rejection reason: ${issue.rejectionReason}`
+        : description || `Complaint status changed to ${body.status.replaceAll("_", " ")}.`;
       await IssueUpdate.create([{
         issueId: issue._id,
         updatedBy: req.user._id,
@@ -300,4 +332,4 @@ const updateAssignedIssueStatus = async (req, res) => {
   }
 };
 
-module.exports = { getResponsibilities, getAuthorizedIssues, getAuthorizedUpdates, updateAssignedIssueStatus };
+module.exports = { getResponsibilities, getAuthorizedDashboardStats, getAuthorizedIssues, getAuthorizedUpdates, updateAssignedIssueStatus };

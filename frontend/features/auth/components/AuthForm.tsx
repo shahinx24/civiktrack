@@ -1,4 +1,3 @@
-import "@/styles/pages/auth.css";
 import React from "react";
 import { Card } from "@/components/ui/Card";
 

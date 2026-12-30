@@ -1,13 +1,16 @@
 "use client";
 
-import "@/styles/layouts/dashboard.css";
-import "@/styles/layouts/sidebar.css";
-import React, { useState } from "react";
+import "@/styles/pages/workspace.css";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { getRoleLabel } from "@/lib/authStorage";
 import { getInitials } from "@/utils/formatters";
+import { NotificationBell } from "@/components/layout/NotificationBell";
+import { OnboardingTutorial } from "@/components/onboarding/OnboardingTutorial";
+import { completeTutorial, getTutorialStatus } from "@/features/auth/services/onboardingService";
+import type { AppRole } from "@/types";
 
 export interface DashboardNavItem {
   label: string;
@@ -18,6 +21,7 @@ export interface DashboardNavItem {
 interface DashboardShellProps {
   workspaceLabel: string;
   navItems: DashboardNavItem[];
+  notificationRole?: AppRole;
   children: React.ReactNode;
 }
 
@@ -28,14 +32,49 @@ function isNavActive(pathname: string, href: string): boolean {
 export function DashboardShell({
   workspaceLabel,
   navItems,
+  notificationRole,
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
   const { account, role, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [tutorialCompleted, setTutorialCompleted] = useState(false);
+  const tutorialStatusRequest = useRef(0);
+
+  useEffect(() => {
+    if (!role || !account?.id) return;
+    let cancelled = false;
+    const requestId = ++tutorialStatusRequest.current;
+    void getTutorialStatus().then(({ data }) => {
+      if (cancelled || requestId !== tutorialStatusRequest.current) return;
+      const completed = Boolean(data.completedAt);
+      setTutorialCompleted(completed);
+      if (!completed) setTutorialOpen(true);
+    }).catch(() => {
+      // The workspace remains available if tutorial status cannot be loaded.
+      // The Help & Tutorial option lets the user retry onboarding manually.
+    });
+    return () => { cancelled = true; };
+  }, [account?.id, role]);
+
+  const finishTutorial = async () => {
+    if (!tutorialCompleted) {
+      await completeTutorial();
+      setTutorialCompleted(true);
+    }
+    tutorialStatusRequest.current += 1;
+    setTutorialOpen(false);
+  };
+
+  const openTutorial = () => {
+    setMobileMenuOpen(false);
+    setTutorialOpen(true);
+  };
 
   const displayName = account?.name || "CivicTrack User";
   const roleLabel = role ? getRoleLabel(role) : "Account";
+  const bellRole = role ?? notificationRole;
 
   return (
     <div className="ct-dash-shell">
@@ -69,6 +108,10 @@ export function DashboardShell({
         </nav>
 
         <div className="ct-sidebar__footer">
+          <button type="button" onClick={openTutorial} className="ct-sidebar__link w-full text-left">
+            <span aria-hidden="true">?</span>
+            <span>Help &amp; Tutorial</span>
+          </button>
           <Link href="/" className="ct-sidebar__link">
             <span aria-hidden="true">↪</span>
             <span>Back to Website</span>
@@ -98,6 +141,7 @@ export function DashboardShell({
           </div>
 
           <div className="ct-dash-topbar__right">
+            {bellRole && <NotificationBell role={bellRole} />}
             <div className="ct-user-chip">
               <div className="ct-avatar">{getInitials(displayName)}</div>
               <div className="ct-user-chip__details">
@@ -136,6 +180,10 @@ export function DashboardShell({
                   </Link>
                 );
               })}
+              <button type="button" onClick={openTutorial} className="ct-sidebar__link w-full text-left">
+                <span aria-hidden="true">?</span>
+                <span>Help &amp; Tutorial</span>
+              </button>
               <Link
                 href="/"
                 onClick={() => setMobileMenuOpen(false)}
@@ -150,6 +198,8 @@ export function DashboardShell({
 
         <main className="ct-dash-content">{children}</main>
       </div>
+
+      {role && <OnboardingTutorial open={tutorialOpen} role={role} onClose={finishTutorial} />}
 
     </div>
   );

@@ -1,4 +1,3 @@
-import "@/styles/pages/workspace.css";
 import { AccountSummaryCard } from "@/components/common/AccountSummaryCard";
 import { PageHeader } from "@/components/common/PageHeader";
 

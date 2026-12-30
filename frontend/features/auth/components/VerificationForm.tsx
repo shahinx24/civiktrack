@@ -1,6 +1,5 @@
 "use client";
 
-import "@/styles/pages/auth.css";
 import {
   useCallback,
   useEffect,
